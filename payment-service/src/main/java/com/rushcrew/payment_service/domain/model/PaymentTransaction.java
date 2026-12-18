@@ -63,6 +63,10 @@ public class PaymentTransaction {
     public void addCard(Card card) {
         this.card = card;
     }
+    public void addCancel(Cancel cancel) {
+        this.cancel = cancel;
+    }
+
     public void addAmount(Amount amount) {
         this.amount = amount;
     }

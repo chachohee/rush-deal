@@ -10,12 +10,10 @@ import com.rushcrew.payment_service.presentation.dto.request.PaymentRequest;
 import com.rushcrew.payment_service.presentation.dto.response.PaymentPrepareResponse;
 import com.rushcrew.payment_service.presentation.dto.response.PaymentResponse;
 import jakarta.validation.Valid;
-import kotlin.Unit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
@@ -40,22 +38,21 @@ public class PaymentController {
 
     @PostMapping("/complete")
     @PreAuthorize("hasAnyRole('USER', 'SELLER', 'MASTER')")
-    public Mono<PaymentResponse> completePayment(
-            @RequestBody CompletePaymentRequest completeRequest
+    public ResponseEntity<PaymentResponse> completePayment(
+            @Valid @RequestBody CompletePaymentRequest completeRequest
     ) {
-        Mono<PaymentResult> result = paymentService.completePayment(completeRequest.portOnePaymentId());
-
-        return result.map(PaymentResponse::from);
+        PaymentResult result = paymentService.completePayment(completeRequest.portOnePaymentId());
+        return ResponseEntity.ok(PaymentResponse.from(result));
     }
 
     @PostMapping("/{paymentId}/cancel")
-    @PreAuthorize("hasAnyRole('USER', 'SELLER', 'MASTER')")
-    public Mono<PaymentResponse> cancelPayment(
+    @PreAuthorize("hasRole('MASTER')")
+    public ResponseEntity<PaymentResponse> cancelPayment(
             @PathVariable("paymentId") UUID paymentId,
             @Valid @RequestBody CancelPaymentRequest request
-            ) {
-        Mono<PaymentResult> result = paymentService.cancelPayment(paymentId, request.cancelReason());
-        return result.map(PaymentResponse::from);
+    ) {
+        PaymentResult result = paymentService.cancelPayment(paymentId, request.cancelReason());
+        return ResponseEntity.ok(PaymentResponse.from(result));
     }
 
     @GetMapping("/{paymentId}")
@@ -75,12 +72,13 @@ public class PaymentController {
     }
 
     @PostMapping("/webhook")
-    public Mono<Unit> handleWebhook(
+    public ResponseEntity<Void> handleWebhook(
             @RequestBody String body,
             @RequestHeader("webhook-id") String webhookId,
             @RequestHeader("webhook-timestamp") String webhookTimestamp,
             @RequestHeader("webhook-signature") String webhookSignature
-    ) throws Exception {
-        return paymentService.handleWebhook(body, webhookId, webhookTimestamp, webhookSignature);
+    ) {
+        paymentService.handleWebhook(body, webhookId, webhookTimestamp, webhookSignature);
+        return ResponseEntity.ok().build();
     }
 }

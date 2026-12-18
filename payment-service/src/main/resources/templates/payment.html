@@ -154,7 +154,7 @@
                 if (completeResponse.ok) {
                     const paymentComplete = await completeResponse.json()
                     switch (await paymentComplete.status) {
-                        case "PAID":
+                        case "결제완료":
                             this.openSuccessDialog()
                             break
                         case "VIRTUAL_ACCOUNT_ISSUED":

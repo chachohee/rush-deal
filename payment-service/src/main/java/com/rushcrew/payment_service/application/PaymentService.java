@@ -1,206 +1,203 @@
 package com.rushcrew.payment_service.application;
 
-import java.math.BigDecimal;
 import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.payment_service.application.command.PaymentCommand;
 import com.rushcrew.payment_service.application.result.PaymentPrepareResult;
 import com.rushcrew.payment_service.application.result.PaymentResult;
 import com.rushcrew.payment_service.domain.exception.PaymentErrorCode;
 import com.rushcrew.payment_service.domain.model.Payment;
-import com.rushcrew.payment_service.domain.model.PaymentTransaction;
-import com.rushcrew.payment_service.domain.repository.PaymentRepository;
-import com.rushcrew.payment_service.domain.repository.PaymentTransactionRepository;
-import com.rushcrew.payment_service.domain.vo.Amount;
-import com.rushcrew.payment_service.domain.vo.Card;
 import com.rushcrew.payment_service.infrastructure.client.OrderClient;
 import com.rushcrew.payment_service.infrastructure.client.dto.OrderResponse;
 import com.rushcrew.payment_service.infrastructure.event.PaymentCompletedEvent;
 import com.rushcrew.payment_service.infrastructure.event.PaymentEventProducer;
 import feign.FeignException;
+import io.portone.sdk.server.errors.PaymentAlreadyCancelledException;
 import io.portone.sdk.server.payment.PaidPayment;
 import io.portone.sdk.server.payment.PaymentClient;
-import io.portone.sdk.server.payment.PaymentMethodCard;
 import io.portone.sdk.server.webhook.Webhook;
 import io.portone.sdk.server.webhook.WebhookTransaction;
 import io.portone.sdk.server.webhook.WebhookVerifier;
-import kotlin.Unit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import reactor.core.publisher.Mono;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 @Slf4j
 @Service
-@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class PaymentService {
 
-    private final PaymentRepository paymentRepository;
-    private final PaymentTransactionRepository paymentTransactionRepository;
+    private static final String CURRENCY = "KRW";
+    private static final String PAYABLE_ORDER_STATUS = "PENDING";
+    private static final long PORTONE_TIMEOUT_SECONDS = 20;
 
+    private final PaymentStateService paymentStateService;
     private final PaymentClient portone;
     private final WebhookVerifier portoneWebhook;
-
     private final PaymentEventProducer paymentEventProducer;
     private final OrderClient orderClient;
 
-    @Transactional
     public PaymentPrepareResult preparePayment(PaymentCommand command) {
-        try {
-            OrderResponse orderResponse = orderClient.getOrder(command.orderId()).data();
-
-            // 결제 요청 금액(command.totalAmount = order.finalAmount, 포인트 차감 후) 과
-            // order 의 finalAmount 를 비교. (orderResponse.totalAmount 는 포인트 차감 전 합계라 다를 수 있음)
-            BigDecimal expected = orderResponse != null ? orderResponse.finalAmount() : null;
-            if (expected == null || command.totalAmount() == null
-                || expected.compareTo(command.totalAmount()) != 0) {
-                throw new BusinessException(PaymentErrorCode.AMOUNT_MISMATCH);
-            }
-        } catch (FeignException.NotFound e) {
-            throw new BusinessException(PaymentErrorCode.ORDER_NOT_FOUND);
-        } catch (FeignException e) {
-            throw new BusinessException(PaymentErrorCode.ORDER_NOT_FOUND);
+        OrderResponse order = getAccessibleOrder(command.orderId());
+        if (!PAYABLE_ORDER_STATUS.equals(order.orderStatus())) {
+            throw new BusinessException(PaymentErrorCode.ORDER_NOT_PAYABLE);
         }
-
-        String portOnePaymentId = UUID.randomUUID().toString();
-
-        Payment payment = Payment.create(
-                command.orderId(),
-                command.totalAmount(),
-                portOnePaymentId
-        );
-
-        Payment savedPayment = paymentRepository.save(payment);
-
-        return PaymentPrepareResult.of(portOnePaymentId, savedPayment);
+        if (order.finalAmount() == null || order.finalAmount().signum() <= 0
+                || order.finalAmount().compareTo(command.totalAmount()) != 0) {
+            throw new BusinessException(PaymentErrorCode.AMOUNT_MISMATCH);
+        }
+        return paymentStateService.prepare(command.orderId(), command.totalAmount());
     }
 
-    @Transactional
-    public Mono<PaymentResult> completePayment(String portOnePaymentId) {
+    /** 결제창이 끝난 뒤 호출된다. 실제 결제 여부는 PortOne에 다시 물어본다. */
+    public PaymentResult completePayment(String portOnePaymentId) {
         return syncPayment(portOnePaymentId);
     }
-    @Transactional
-    public Mono<PaymentResult> cancelPayment(UUID paymentId, String cancelReason) {
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new BusinessException(PaymentErrorCode.INVALID_PAYMENT));
 
-        String portonePaymentId = payment.getPortonePaymentId();
-
-        return Mono.fromFuture(portone.cancelPayment(
-                portonePaymentId,
-                null,
-                null,
-                null,
-                        cancelReason,
-                null,
-                null,
-                null
-        ))
-                .flatMap(cancelResponse -> {
-                    payment.cancelPayment();
-                    paymentRepository.save(payment);
-
-                    return Mono.just(PaymentResult.from(payment));
-                })
-                .onErrorMap(e -> new BusinessException(PaymentErrorCode.FAILED_CANCEL_PAYMENT));
-    }
-
-    public PaymentResult findPaymentByPaymentId(UUID paymentId) {
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new BusinessException(PaymentErrorCode.INVALID_PAYMENT));
-
-        return PaymentResult.from(payment);
-    }
-
-    public PaymentResult findPaymentByOrderId(UUID orderId) {
-        Payment payment = paymentRepository.findByOrderId(orderId)
-                .orElseThrow(() -> new BusinessException(PaymentErrorCode.INVALID_PAYMENT));
-
-        return PaymentResult.from(payment);
-    }
-    public Mono<Unit> handleWebhook(String body, String webhookId, String webhookTimestamp, String webhookSignature) throws Exception {
+    public void handleWebhook(String body, String webhookId, String webhookTimestamp, String webhookSignature) {
         Webhook webhook;
         try {
             webhook = portoneWebhook.verify(body, webhookId, webhookSignature, webhookTimestamp);
         } catch (Exception e) {
-            throw new Exception();
+            log.warn("웹훅 서명 검증 실패: webhookId={}", webhookId);
+            throw new BusinessException(PaymentErrorCode.INVALID_WEBHOOK);
         }
-        if (webhook instanceof WebhookTransaction transaction) {
-            return syncPayment(transaction.getData().getPaymentId()).map(payment -> Unit.INSTANCE);
+        if (!(webhook instanceof WebhookTransaction transaction)) {
+            return;
         }
-        return Mono.empty();
+        try {
+            syncPayment(transaction.getData().getPaymentId());
+        } catch (BusinessException e) {
+            // 결제창 열림·실패 알림처럼 완료가 아닌 웹훅까지 오류로 답하면 PortOne이 계속 다시 보낸다.
+            if (e.getErrorCode() != PaymentErrorCode.NOT_COMPLETED_PAYMENT
+                    && e.getErrorCode() != PaymentErrorCode.INVALID_PAYMENT) {
+                throw e;
+            }
+            log.info("처리할 내용이 없는 웹훅: webhookId={}, 이유={}", webhookId, e.getErrorCode().getName());
+        }
     }
 
-    @Transactional
-    public Mono<PaymentResult> syncPayment(String portOnePaymentId) {
-        Payment payment = paymentRepository.findByPortonePaymentId(portOnePaymentId)
-                .orElseThrow(() -> new BusinessException(PaymentErrorCode.INVALID_PAYMENT));
+    private PaymentResult syncPayment(String portOnePaymentId) {
+        var actualPayment = await(portone.getPayment(portOnePaymentId), PaymentErrorCode.FAILED_VERIFYING_PAYMENT);
+        if (!(actualPayment instanceof PaidPayment paidPayment)) {
+            throw new BusinessException(PaymentErrorCode.NOT_COMPLETED_PAYMENT);
+        }
 
-        return Mono.fromFuture(portone.getPayment(portOnePaymentId))
-                .flatMap(actualPayment -> {
-                    switch (actualPayment) {
-                        case PaidPayment paidPayment:
-                            try {
-                                payment.verifyPaymentOrThrow(paidPayment.getAmount().getPaid(), paidPayment.getCurrency().getValue());
-                            } catch (IllegalArgumentException e) {
-                                return Mono.error(new BusinessException(PaymentErrorCode.FAILED_VERIFYING_PAYMENT));
-                            }
+        PaymentStateService.PaidOutcome outcome = paymentStateService.recordPaid(portOnePaymentId, paidPayment);
+        if (outcome.duplicate()) {
+            String reason = "같은 주문의 중복 결제";
+            log.warn("중복 결제를 취소합니다: paymentId={}, orderId={}",
+                    outcome.result().paymentId(), outcome.result().orderId());
+            cancelAtPortOne(portOnePaymentId, reason);
+            return paymentStateService.recordDuplicateCancelled(outcome.result().paymentId());
+        }
 
-                            payment.completePayment();
-                            paymentRepository.save(payment);
+        publishCompletedIfNeeded(paymentStateService.getPayment(outcome.result().paymentId()));
+        return outcome.result();
+    }
 
-                            if (paidPayment.getMethod() instanceof PaymentMethodCard paymentMethodCard) {
-                                PaymentTransaction transaction = PaymentTransaction.create(
-                                        payment,
-                                        paidPayment.getId(),
-                                        paidPayment.getTransactionId(),
-                                        paidPayment.getStoreId(),
-                                        paidPayment.getRequestedAt(),
-                                        paidPayment.getUpdatedAt(),
-                                        paidPayment.getStatusChangedAt()
-                                );
+    /** 관리자가 결제 ID로 취소 */
+    public PaymentResult cancelPayment(UUID paymentId, String cancelReason) {
+        return cancel(paymentStateService.getPayment(paymentId), cancelReason);
+    }
 
-                                Card card = new Card(
-                                        paymentMethodCard.getCard().getPublisher(),
-                                        paymentMethodCard.getCard().getIssuer(),
-                                        paymentMethodCard.getCard().getBrand().toString(),
-                                        paymentMethodCard.getCard().getType().toString(),
-                                        paymentMethodCard.getCard().getOwnerType().toString(),
-                                        paymentMethodCard.getCard().getBin(),
-                                        paymentMethodCard.getCard().getName(),
-                                        paymentMethodCard.getCard().getNumber()
-                                );
-                                transaction.addCard(card);
+    /** 주문 서비스가 환불할 때 호출한다. 이미 취소된 결제면 그대로 성공으로 답한다. */
+    public PaymentResult cancelPaymentByOrderId(UUID orderId, String cancelReason) {
+        return cancel(paymentStateService.getPaymentByOrderId(orderId), cancelReason);
+    }
 
-                                Amount amount = new Amount(
-                                        paidPayment.getAmount().getTotal(),
-                                        paidPayment.getAmount().getTaxFree(),
-                                        paidPayment.getAmount().getVat(),
-                                        paidPayment.getAmount().getSupply(),
-                                        paidPayment.getAmount().getDiscount(),
-                                        paidPayment.getAmount().getPaid()
-                                );
-                                transaction.addAmount(amount);
+    private PaymentResult cancel(Payment payment, String cancelReason) {
+        if (payment.getStatus().isPending()) {
+            throw new BusinessException(PaymentErrorCode.NOT_COMPLETED_PAYMENT);
+        }
+        if (!payment.getStatus().isPaid()) {
+            return PaymentResult.from(payment);
+        }
+        cancelAtPortOne(payment.getPortonePaymentId(), cancelReason);
+        return paymentStateService.recordCancelled(payment.getPaymentId(), cancelReason);
+    }
 
-                                paymentTransactionRepository.save(transaction);
-                            }
+    private void cancelAtPortOne(String portOnePaymentId, String reason) {
+        CompletableFuture<?> response = portone.cancelPayment(
+                portOnePaymentId, null, null, null, reason, null, null, null);
+        try {
+            response.get(PORTONE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof PaymentAlreadyCancelledException) {
+                return;
+            }
+            log.error("PortOne 결제 취소 실패: portOnePaymentId={}", portOnePaymentId, e.getCause());
+            throw new BusinessException(PaymentErrorCode.FAILED_CANCEL_PAYMENT);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(PaymentErrorCode.FAILED_CANCEL_PAYMENT);
+        } catch (TimeoutException e) {
+            log.error("PortOne 결제 취소 응답 시간 초과: portOnePaymentId={}", portOnePaymentId);
+            throw new BusinessException(PaymentErrorCode.FAILED_CANCEL_PAYMENT);
+        }
+    }
 
-                            // Kafka 이벤트 발행
-                            PaymentCompletedEvent event = PaymentCompletedEvent.of(
-                                    payment.getPaymentId(),
-                                    payment.getOrderId(),
-                                    payment.getAmount(),
-                                    paidPayment.getCurrency().getValue()
-                            );
-                            paymentEventProducer.publishPaymentCompleted(event);
+    public PaymentResult findPaymentByPaymentId(UUID paymentId) {
+        Payment payment = paymentStateService.getPayment(paymentId);
+        getAccessibleOrder(payment.getOrderId());
+        return PaymentResult.from(payment);
+    }
 
-                            return Mono.just(PaymentResult.from(payment));
-                        default:
-                            return Mono.error(new BusinessException(PaymentErrorCode.NOT_COMPLETED_PAYMENT));
-                    }
-                });
+    public PaymentResult findPaymentByOrderId(UUID orderId) {
+        getAccessibleOrder(orderId);
+        return PaymentResult.from(paymentStateService.getPaymentByOrderId(orderId));
+    }
+
+    /** Kafka 장애 등으로 보내지 못한 결제 완료 이벤트를 다시 보낸다. */
+    public void resendUnsentCompletedEvents() {
+        paymentStateService.findUnsentCompleted(100).forEach(this::publishCompletedIfNeeded);
+    }
+
+    private void publishCompletedIfNeeded(Payment payment) {
+        if (!payment.getStatus().isPaid() || payment.getCompletedEventSentAt() != null) {
+            return;
+        }
+        try {
+            paymentEventProducer.publishPaymentCompleted(PaymentCompletedEvent.of(
+                    payment.getPaymentId(), payment.getOrderId(), payment.getAmount(), CURRENCY));
+            paymentStateService.markCompletedEventSent(payment.getPaymentId());
+        } catch (Exception e) {
+            // 결제 자체는 이미 저장됐다. 스케줄러가 다시 보낸다.
+            log.error("결제 완료 이벤트 발행 실패, 나중에 다시 보냅니다: paymentId={}, orderId={}",
+                    payment.getPaymentId(), payment.getOrderId(), e);
+        }
+    }
+
+    /** 주문 서비스가 주문 소유자(또는 관리자)에게만 주문을 돌려주므로, 조회가 되면 권한이 있는 것이다. */
+    private OrderResponse getAccessibleOrder(UUID orderId) {
+        try {
+            OrderResponse order = orderClient.getOrder(orderId).data();
+            if (order == null) {
+                throw new BusinessException(PaymentErrorCode.ORDER_NOT_FOUND);
+            }
+            return order;
+        } catch (FeignException.FeignClientException e) {
+            throw new BusinessException(PaymentErrorCode.ORDER_NOT_FOUND);
+        } catch (FeignException e) {
+            log.error("주문 조회 실패: orderId={}, status={}", orderId, e.status());
+            throw new BusinessException(PaymentErrorCode.ORDER_SERVICE_ERROR);
+        }
+    }
+
+    private <T> T await(CompletableFuture<T> future, PaymentErrorCode onFailure) {
+        try {
+            return future.get(PORTONE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(onFailure);
+        } catch (ExecutionException | TimeoutException e) {
+            log.error("PortOne 호출 실패", e);
+            throw new BusinessException(onFailure);
+        }
     }
 }

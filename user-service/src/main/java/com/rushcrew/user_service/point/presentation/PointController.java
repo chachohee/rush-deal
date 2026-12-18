@@ -1,10 +1,8 @@
 package com.rushcrew.user_service.point.presentation;
 
 import com.rushcrew.user_service.point.application.PointService;
-import com.rushcrew.user_service.point.application.command.CancelOrderCommand;
 import com.rushcrew.user_service.point.application.command.CreatePendingPointCommand;
 import com.rushcrew.user_service.point.application.command.UsePointCommand;
-import com.rushcrew.user_service.point.presentation.dto.request.CancelOrderRequest;
 import com.rushcrew.user_service.point.presentation.dto.request.CreatePendingPointRequest;
 import com.rushcrew.user_service.point.presentation.dto.request.UsePointRequest;
 import com.rushcrew.user_service.point.presentation.dto.response.PointBalanceResponse;
@@ -56,14 +54,4 @@ public class PointController {
         return ResponseEntity.ok().build();
     }
 
-    @PostMapping("/order/cancel")
-    @PreAuthorize("hasAnyRole('USER', 'SELLER', 'MASTER')")
-    public ResponseEntity<Void> cancelOrder(
-        @Valid @RequestBody CancelOrderRequest request
-    ) {
-        CancelOrderCommand command = request.toCommand();
-        pointService.cancelOrder(command);
-
-        return ResponseEntity.ok().build();
-    }
 }

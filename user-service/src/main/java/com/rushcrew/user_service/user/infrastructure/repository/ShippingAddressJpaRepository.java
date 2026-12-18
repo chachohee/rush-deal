@@ -14,9 +14,11 @@ public interface ShippingAddressJpaRepository extends JpaRepository<ShippingAddr
 
     List<ShippingAddress> findAllByUserIdAndDeletedAtIsNull(Long userId);
 
+    Optional<ShippingAddress> findByAddressIdAndDeletedAtIsNull(Long addressId);
+
     Optional<ShippingAddress> findByUserIdAndIsDefaultTrueAndDeletedAtIsNull(Long userId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE ShippingAddress s SET s.isDefault = false WHERE s.userId = :userId AND s.isDefault = true")
     void clearDefaultByUserId(@Param("userId") Long userId);
 }

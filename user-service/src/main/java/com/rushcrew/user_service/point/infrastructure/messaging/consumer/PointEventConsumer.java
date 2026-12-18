@@ -2,7 +2,6 @@ package com.rushcrew.user_service.point.infrastructure.messaging.consumer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rushcrew.user_service.point.application.PointService;
-import com.rushcrew.user_service.point.application.command.CancelOrderCommand;
 import com.rushcrew.user_service.point.application.command.CreatePendingPointCommand;
 import com.rushcrew.user_service.point.application.command.RefundPointCommand;
 import com.rushcrew.user_service.point.infrastructure.messaging.dto.PointEarnRequestedEvent;
@@ -44,7 +43,7 @@ public class PointEventConsumer {
             acknowledgment.acknowledge();
     }
 
-	// 주문 취소 시에 예비 포인트 적립 취소
+	// 환불 시 주문에 사용했던 포인트 반환
     @KafkaListener(topics = "point.refund.requested", groupId = "point-service-group")
     public void consumePointRefundRequested(
         @Payload String message,
@@ -56,14 +55,14 @@ public class PointEventConsumer {
                 PointRefundRequestedEvent.class
             );
 
-            CancelOrderCommand command = new CancelOrderCommand(
+            RefundPointCommand command = new RefundPointCommand(
                 event.userId(),
                 event.orderId(),
                 event.sagaId()
             );
 
 
-            pointService.cancelOrder(command);
+            pointService.refundUsedPoints(command);
 
             acknowledgment.acknowledge();
     }

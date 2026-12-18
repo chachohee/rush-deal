@@ -20,6 +20,7 @@ import com.rushcrew.user_service.user.domain.service.UserValidator;
 import com.rushcrew.user_service.user.infrastructure.kafka.AccountEventProducer;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,7 +51,13 @@ public class UserService {
             userRole
         );
 
-        User savedUser = userRepository.save(user);
+        User savedUser;
+        try {
+            savedUser = userRepository.save(user);
+        } catch (DataIntegrityViolationException e) {
+            // 같은 이메일이 동시에 가입하면 위의 중복 검사를 둘 다 통과할 수 있다
+            throw new BusinessException(UserErrorCode.DUPLICATE_EMAIL);
+        }
 
         return new UserCreateResult(
             savedUser.getUserId(),
@@ -88,9 +95,12 @@ public class UserService {
 
     public UserInfoResult getUserById(Long userId) {
         User user = userRepository.getById(userId);
+        if (user.isDeleted()) throw new BusinessException(UserErrorCode.DELETED_USER);
+        if (user.isBlocked()) throw new BusinessException(UserErrorCode.BLOCKED_USER);
 
         return new UserInfoResult(
             user.getUserId(),
+            user.getEmail(),
             user.getName(),
             user.getRole().name()
         );
@@ -100,7 +110,9 @@ public class UserService {
     public void updateUser(UserUpdateCommand command) {
         User user = userRepository.getById(command.userId());
 
-        String encodedPassword = passwordEncoder.encode(command.password());
+        // 보내지 않은 항목(null)은 그대로 둔다
+        String encodedPassword = command.password() == null
+            ? null : passwordEncoder.encode(command.password());
 
         user.updateUser(encodedPassword, command.name());
     }

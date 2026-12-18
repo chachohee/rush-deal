@@ -8,7 +8,6 @@ import com.rushcrew.user_service.point.domain.entity.PointHistory;
 import com.rushcrew.user_service.point.domain.enums.PointType;
 import com.rushcrew.user_service.point.domain.repository.PointHistoryQueryRepository;
 import com.rushcrew.user_service.point.domain.vo.OrderId;
-import com.rushcrew.user_service.point.domain.vo.SagaId;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -24,40 +23,18 @@ public class PointHistoryQueryRepositoryImpl
     private final JPAQueryFactory queryFactory;
 
     @Override
-    public boolean existsEarnedHistoryForOrderId(String orderId) {
+    public boolean existsEarnHistoryForOrderId(String orderId) {
         return (
             queryFactory
                 .selectOne()
                 .from(pointHistory)
                 .where(
                     pointHistory.orderId.eq(OrderId.of(orderId)),
-                    pointHistory.type.eq(PointType.EARN_CONFIRM)
+                    pointHistory.type.in(
+                        PointType.EARN_PENDING, PointType.EARN_CONFIRM, PointType.EARN_CANCEL)
                 )
                 .fetchFirst() != null
         );
-    }
-
-    @Override
-    public boolean existsBySagaId(String sagaId) {
-        return (
-            queryFactory
-                .selectOne()
-                .from(pointHistory)
-                .where(
-                    pointHistory.sagaId.eq(SagaId.of(sagaId)),
-                    pointHistory.type.eq(PointType.EARN_CONFIRM)
-                )
-                .fetchFirst() != null
-        );
-    }
-
-    @Override
-    public List<PointHistory> findAllByOrderId(String orderId) {
-        return queryFactory
-            .selectFrom(pointHistory)
-            .where(pointHistory.orderId.eq(OrderId.of(orderId)))
-            .orderBy(pointHistory.createdAt.asc())
-            .fetch();
     }
 
     @Override
@@ -72,40 +49,37 @@ public class PointHistoryQueryRepositoryImpl
     }
 
     @Override
-    public List<PointHistory> findPendingHistories(
-        PointType type,
-        LocalDateTime threshold,
-        int limit
-    ) {
-        Long anyUserId = queryFactory
+    public List<Long> findUserIdsWithPending(PointType type, LocalDateTime threshold, int limit) {
+        return queryFactory
             .select(pointHistory.userId.id)
+            .distinct()
             .from(pointHistory)
             .where(
                 pointHistory.type.eq(type),
                 pointHistory.createdAt.loe(threshold),
                 pointHistory.confirmedAt.isNull()
             )
-            .limit(1)
-            .fetchOne();
-
-        if (anyUserId == null) {
-            return List.of();
-        }
-
-        return queryFactory
-            .selectFrom(pointHistory)
-            .where(
-                pointHistory.type.eq(type),
-                pointHistory.userId.id.eq(anyUserId),
-                pointHistory.createdAt.loe(threshold),
-                pointHistory.confirmedAt.isNull()
-            )
-            .orderBy(pointHistory.createdAt.asc())
             .limit(limit)
             .fetch();
     }
 
-
+    @Override
+    public List<PointHistory> findPendingHistories(
+        Long userId,
+        PointType type,
+        LocalDateTime threshold
+    ) {
+        return queryFactory
+            .selectFrom(pointHistory)
+            .where(
+                pointHistory.userId.id.eq(userId),
+                pointHistory.type.eq(type),
+                pointHistory.createdAt.loe(threshold),
+                pointHistory.confirmedAt.isNull()
+            )
+            .orderBy(pointHistory.createdAt.asc())
+            .fetch();
+    }
 
     @Override
     public Optional<PointHistory> findLatestByUserId(Long userId) {

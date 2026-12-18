@@ -49,6 +49,10 @@ spring:
     listener:
       ack-mode: manual
 
+point:
+  # 구매 확정 시 결제 금액 대비 적립률(%)
+  earn-rate-percent: ${POINT_EARN_RATE_PERCENT:1}
+
 eureka:
   client:
     enabled: ${EUREKA_ENABLED:false}

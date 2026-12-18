@@ -25,7 +25,7 @@ public class ShippingAddressRepositoryImpl implements ShippingAddressRepository 
 
     @Override
     public Optional<ShippingAddress> findById(Long addressId) {
-        return jpaRepository.findById(addressId);
+        return jpaRepository.findByAddressIdAndDeletedAtIsNull(addressId);
     }
 
     @Override

@@ -70,8 +70,12 @@ public class User extends BaseEntity {
     }
 
     public void updateUser(String newPassword, String newName) {
-        changePassword(newPassword);
-        changeName(newName);
+        if (newPassword != null) {
+            changePassword(newPassword);
+        }
+        if (newName != null) {
+            changeName(newName);
+        }
     }
 
     private void changePassword(String newPassword) {

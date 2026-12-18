@@ -1,290 +1,284 @@
 erDiagram
+  %% Flyway 마이그레이션(*/db/migration/*.sql) 기준. Spring Batch 표와 created_by·updated_by·deleted_by·deleted_at 은 생략
 
-  %% ==================== user_schema ====================
-  p_user {
-    BIGINT user_id PK
-    VARCHAR email UK
-    VARCHAR password
-    VARCHAR name
-    VARCHAR role
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-    BIGINT created_by
-    BIGINT updated_by
-    TIMESTAMP deleted_at
+  p_notification {
+    bigint id PK
+    timestamptz created_at
+    boolean is_read
+    varchar link
+    varchar message
+    varchar title
+    varchar type
+    bigint user_id
   }
-
-  p_shipping_address {
-    BIGINT address_id PK
-    BIGINT user_id FK
-    VARCHAR recipient_name
-    VARCHAR recipient_phone
-    VARCHAR zip_code
-    VARCHAR address_base
-    VARCHAR address_detail
-    VARCHAR delivery_message
-    BOOLEAN is_default
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-    BIGINT created_by
-    BIGINT updated_by
-    TIMESTAMP deleted_at
-  }
-
-  p_point_history {
-    UUID id PK
-    BIGINT user_id FK
-    UUID order_id
-    BIGINT amount
-    BIGINT balance_after
-    VARCHAR type
-    TIMESTAMP created_at
-    TIMESTAMP confirmed_at
-    UUID saga_id
-  }
-
-  %% ==================== product_schema ====================
-  p_product {
-    UUID id PK
-    BIGINT seller_id
-    VARCHAR company_name
-    VARCHAR product_name
-    TEXT description
-    DECIMAL price
-    BOOLEAN is_active
-    VARCHAR category
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-    BIGINT created_by
-    BIGINT updated_by
-    TIMESTAMP deleted_at
-  }
-
-  p_product_option {
-    UUID id PK
-    UUID product_id FK
-    VARCHAR size
-    VARCHAR color
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-    BIGINT created_by
-    BIGINT updated_by
-    TIMESTAMP deleted_at
-  }
-
-  %% ==================== time_deal_schema ====================
-  p_time_deal {
-    UUID id PK
-    VARCHAR title
-    TEXT description
-    BIGINT seller_id
-    DECIMAL discount_price
-    BIGINT limit_quantity
-    TIMESTAMP start_at
-    TIMESTAMP end_at
-    VARCHAR status
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-    BIGINT created_by
-    BIGINT updated_by
-    TIMESTAMP deleted_at
-  }
-
-  p_time_deal_product {
-    UUID id PK
-    UUID time_deal_id FK
-    UUID product_id
-    UUID product_option_id
-    VARCHAR status
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-    BIGINT created_by
-    BIGINT updated_by
-    TIMESTAMP deleted_at
-  }
-
-  p_time_deal_stock {
-    UUID id PK
-    UUID time_deal_product_id FK
-    UUID time_deal_id
-    UUID product_id
-    UUID option_id
-    BIGINT available_stock
-    BIGINT reserved_stock
-    BIGINT sold_stock
-    VARCHAR status
-    BIGINT version
-    DECIMAL original_price
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-    BIGINT created_by
-    BIGINT updated_by
-    TIMESTAMP deleted_at
-  }
-
-  p_stock_log {
-    UUID id PK
-    UUID time_deal_stock_id FK
-    UUID order_id
-    VARCHAR event_type
-    BIGINT quantity
-    TEXT description
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-  }
-
-  %% ==================== order_schema ====================
   p_order {
-    UUID order_id PK
-    BIGINT user_id
-    DECIMAL total_amount
-    BIGINT point_used
-    DECIMAL final_amount
-    VARCHAR status
-    VARCHAR recipient_name
-    VARCHAR recipient_phone
-    TEXT address
-    TIMESTAMP ordered_at
-    TIMESTAMP payment_completed_at
-    TIMESTAMP purchase_confirmed_at
-    TIMESTAMP auto_confirm_scheduled_at
-    TIMESTAMP cancelled_at
-    TIMESTAMP refunded_at
-    UUID saga_id
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
+    uuid order_id PK
+    timestamp created_at
+    timestamp updated_at
+    numeric final_amount
+    bigint point_used
+    numeric total_amount
+    timestamptz auto_confirm_scheduled_at
+    timestamptz cancelled_at
+    timestamptz ordered_at
+    timestamptz payment_completed_at
+    timestamptz purchase_confirmed_at
+    timestamptz refunded_at
+    uuid saga_id
+    varchar address_base
+    varchar address_detail
+    varchar delivery_message
+    varchar recipient_name
+    varchar recipient_phone
+    varchar zip_code
+    varchar status
+    bigint user_id
   }
-
-  p_order_item {
-    UUID order_item_id PK
-    UUID order_id FK
-    UUID time_deal_stock_id
-    BIGINT quantity
-    DECIMAL unit_price
-    DECIMAL discount_price
-    DECIMAL subtotal
-    JSONB product_snapshot
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-  }
-
-  p_order_reservation {
-    UUID order_reservation_id PK
-    UUID order_id FK
-    UUID time_deal_stock_id
-    BIGINT quantity
-    VARCHAR status
-    TIMESTAMP reserved_at
-    TIMESTAMP expires_at
-    TIMESTAMP confirmed_at
-    TIMESTAMP released_at
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
-  }
-
   p_order_history {
-    UUID order_history_id PK
-    UUID order_id FK
-    VARCHAR event_type
-    VARCHAR previous_status
-    VARCHAR new_status
-    TEXT reason
-    JSONB metadata
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
+    uuid order_history_id PK
+    timestamp created_at
+    timestamp updated_at
+    varchar event_type
+    jsonb metadata
+    varchar new_status
+    varchar previous_status
+    text reason
+    uuid order_id FK
   }
-
-  p_saga_instance {
-    UUID saga_id PK
-    UUID order_id
-    VARCHAR saga_type
-    BIGINT user_id
-    VARCHAR status
-    TIMESTAMP created_at
-    TIMESTAMP completed_at
-    TIMESTAMP failed_at
-    TEXT error_message
-    TEXT saga_data
+  p_order_item {
+    uuid order_item_id PK
+    timestamp created_at
+    timestamp updated_at
+    numeric discount_price
+    jsonb product_snapshot
+    bigint quantity
+    numeric subtotal
+    uuid time_deal_stock_id
+    numeric unit_price
+    uuid order_id FK
   }
-
-  p_saga_step {
-    UUID saga_step_id PK
-    UUID saga_id FK
-    VARCHAR step_name
-    VARCHAR status
-    TIMESTAMP executed_at
-    TIMESTAMP compensated_at
-    TEXT error_message
+  p_order_reservation {
+    uuid order_reservation_id PK
+    timestamp created_at
+    timestamp updated_at
+    timestamptz confirmed_at
+    timestamptz expires_at
+    bigint quantity
+    timestamptz released_at
+    timestamptz reserved_at
+    varchar status
+    uuid time_deal_stock_id
+    uuid order_id FK
   }
-
   p_outbox_event {
-    UUID event_id PK
-    VARCHAR aggregate_type
-    UUID aggregate_id
-    VARCHAR event_type
-    TEXT payload
-    VARCHAR status
-    TIMESTAMP created_at
-    TIMESTAMP published_at
-    TIMESTAMP failed_at
-    TEXT error_message
-    INTEGER retry_count
+    uuid event_id PK
+    uuid aggregate_id
+    varchar aggregate_type
+    timestamptz created_at
+    text error_message
+    varchar event_type
+    timestamptz failed_at
+    text payload
+    timestamptz published_at
+    integer retry_count
+    varchar status
   }
-
-  %% ==================== payment_schema ====================
+  p_saga_instance {
+    uuid saga_id PK
+    timestamptz completed_at
+    timestamptz created_at
+    text error_message
+    timestamptz failed_at
+    uuid order_id
+    text saga_data
+    varchar saga_type
+    varchar status
+    bigint user_id
+  }
+  p_saga_step {
+    uuid saga_step_id PK
+    timestamptz compensated_at
+    text error_message
+    timestamptz executed_at
+    varchar status
+    varchar step_name
+    uuid saga_id FK
+  }
   p_payment {
-    UUID payment_id PK
-    UUID order_id
-    DECIMAL amount
-    VARCHAR portone_payment_id
-    VARCHAR status
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
+    uuid payment_id PK
+    timestamp created_at
+    timestamp updated_at
+    numeric amount
+    uuid order_id
+    varchar portone_payment_id
+    varchar status
+    timestamptz completed_event_sent_at
   }
-
   p_payment_transaction {
-    UUID payment_transaction_id PK
-    UUID payment_id FK
-    VARCHAR transaction_id
-    VARCHAR store_id
-    VARCHAR card_number
-    VARCHAR card_type
-    DECIMAL amount_total
-    DECIMAL amount_cancelled
-    VARCHAR currency
-    TIMESTAMP requested_at
-    TIMESTAMP updated_at
-    TIMESTAMP status_changed_at
+    uuid payment_transaction_id PK
+    bigint discount
+    bigint paid
+    bigint supply
+    bigint tax_free
+    bigint total
+    bigint vat
+    numeric cancel_amount
+    varchar cancel_reason
+    timestamptz cancelled_at
+    varchar bin
+    varchar brand
+    varchar issuer
+    varchar name
+    varchar number
+    varchar owner_type
+    varchar publisher
+    varchar type
+    varchar currency
+    timestamptz requested_at
+    timestamptz status_changed_at
+    varchar store_id
+    varchar transaction_id
+    timestamptz updated_at
+    uuid payment_id FK
   }
-
-  %% ==================== queue_schema ====================
+  p_product {
+    uuid id PK
+    timestamp created_at
+    timestamp updated_at
+    varchar category
+    varchar company_name
+    boolean is_active
+    bigint price
+    varchar description
+    varchar product_name
+    bigint seller_id
+    varchar image_url
+  }
+  p_product_option {
+    uuid id PK
+    timestamp created_at
+    timestamp updated_at
+    varchar color
+    varchar size
+    uuid product_id FK
+  }
   p_queue_policy {
-    UUID policy_id PK
-    UUID product_id
-    VARCHAR name
-    VARCHAR status
-    TIMESTAMP start_at
-    TIMESTAMP end_at
-    INTEGER allowed_users
-    INTEGER check_interval_seconds
-    INTEGER ttl_minutes
-    TIMESTAMP created_at
-    TIMESTAMP updated_at
+    uuid policy_id PK
+    timestamp created_at
+    timestamp updated_at
+    uuid product_id
+    varchar status
+    varchar name
+    timestamp end_time
+    timestamp start_time
+    integer limit_size
+    integer max_capacity
+    integer queue_gap
+    integer ttl
+  }
+  p_interested_deal {
+    bigint id PK
+    timestamptz created_at
+    uuid time_deal_id UK
+    bigint user_id UK
+  }
+  p_stock_log {
+    uuid id PK
+    timestamp created_at
+    timestamp updated_at
+    text description
+    varchar event_type
+    uuid order_id
+    bigint quantity
+    uuid time_deal_stock_id FK
+  }
+  p_time_deal {
+    uuid id PK
+    timestamp created_at
+    timestamp updated_at
+    bigint limit_quantity
+    timestamp end_at
+    timestamp start_at
+    bigint discount_price
+    varchar status
+    varchar description
+    bigint seller_id
+    varchar title
+    varchar image_url
+  }
+  p_time_deal_product {
+    uuid id PK
+    timestamp created_at
+    timestamp updated_at
+    uuid product_option_id
+    uuid product_id
+    varchar status
+    uuid time_deal_id FK
+  }
+  p_time_deal_stock {
+    uuid id PK
+    timestamp created_at
+    timestamp updated_at
+    uuid option_id
+    uuid product_id
+    numeric original_price
+    varchar status
+    bigint available_stock
+    bigint reserved_stock
+    bigint sold_stock
+    uuid time_deal_id
+    bigint version
+    uuid time_deal_product_id FK, UK
+  }
+  p_admin_audit_log {
+    bigint id PK
+    varchar action
+    bigint admin_id
+    timestamptz created_at
+    varchar details
+    bigint target_user_id
+  }
+  p_point_history {
+    uuid id PK
+    bigint amount
+    bigint balance_after
+    timestamp confirmed_at
+    timestamp created_at
+    varchar order_id
+    varchar saga_id
+    varchar type
+    bigint user_id
+  }
+  p_shipping_address {
+    bigint address_id PK
+    timestamp created_at
+    timestamp updated_at
+    varchar address_base
+    varchar address_detail
+    varchar delivery_message
+    boolean is_default
+    varchar recipient_name
+    varchar recipient_phone
+    bigint user_id
+    varchar zip_code
+  }
+  p_user {
+    bigint user_id PK
+    timestamp created_at
+    timestamp updated_at
+    varchar email UK
+    boolean is_blocked
+    varchar name
+    varchar password
+    varchar role
   }
 
-  %% ==================== 관계 ====================
-  p_user ||--o{ p_shipping_address : "has"
-  p_user ||--o{ p_point_history : "has"
-
-  p_product ||--o{ p_product_option : "has"
-
-  p_time_deal ||--o{ p_time_deal_product : "includes"
-  p_time_deal_product ||--|| p_time_deal_stock : "has"
-  p_time_deal_stock ||--o{ p_stock_log : "logs"
-
-  p_order ||--o{ p_order_item : "contains"
-  p_order ||--o{ p_order_reservation : "has"
-  p_order ||--o{ p_order_history : "tracks"
-  p_saga_instance ||--o{ p_saga_step : "has"
-
-  p_payment ||--o{ p_payment_transaction : "has"
+  p_order ||--o{ p_order_history : "order_id"
+  p_order ||--o{ p_order_reservation : "order_id"
+  p_order ||--o{ p_order_item : "order_id"
+  p_saga_instance ||--o{ p_saga_step : "saga_id"
+  p_payment ||--o{ p_payment_transaction : "payment_id"
+  p_product ||--o{ p_product_option : "product_id"
+  p_time_deal_product ||--o| p_time_deal_stock : "time_deal_product_id"
+  p_time_deal ||--o{ p_time_deal_product : "time_deal_id"
+  p_time_deal_stock ||--o{ p_stock_log : "time_deal_stock_id"

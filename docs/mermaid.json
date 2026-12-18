@@ -1,0 +1,5 @@
+{
+  "theme": "default",
+  "themeVariables": { "fontFamily": "-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif", "edgeLabelBackground": "#ffffff" },
+  "flowchart": { "wrappingWidth": 420, "nodeSpacing": 35, "rankSpacing": 40 }
+}

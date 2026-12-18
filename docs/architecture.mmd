@@ -1,0 +1,44 @@
+flowchart TB
+    User([사용자 브라우저]) --> Web["rush-deal-web<br/>Next.js · :3001"]
+    Web -->|"REST · WebSocket(STOMP)"| GW["api-gateway :8080<br/>JWT 검증 · 로그아웃 토큰 차단 · 라우팅"]
+
+    subgraph SVC["Spring Boot 서비스 (Eureka에 등록)"]
+        direction LR
+        Auth["auth-service<br/>:8000"]
+        UserS["user-service<br/>:8060"]
+        Product["product-service<br/>:8020"]
+        TimeDeal["timedeal-service<br/>:8030"]
+        Queue["queue-service<br/>:8040"]
+        Order["order-service<br/>:8050"]
+        Payment["payment-service<br/>:8010"]
+        Noti["notification-service<br/>:8070"]
+    end
+
+    GW --> SVC
+    SVC -.->|등록·조회| Eureka["discovery-service<br/>Eureka :8761"]
+
+    subgraph INFRA["인프라"]
+        direction LR
+        PG[("PostgreSQL 16<br/>서비스별 스키마 7개")]
+        Redis[("Redis 7 × 5<br/>auth · user · queue<br/>order · timedeal")]
+        Kafka[["Kafka<br/>서비스 간 이벤트"]]
+        ES[("Elasticsearch 8.18<br/>nori · 타임딜 검색")]
+        Minio[("MinIO<br/>상품 이미지")]
+    end
+
+    SVC --> INFRA
+    Payment <-->|"결제 확인·취소 / 웹훅"| PortOne{{"PortOne"}}
+
+    subgraph MON["모니터링"]
+        direction LR
+        Prom["Prometheus"] --> Graf["Grafana<br/>대시보드 3종"]
+        Zipkin["Zipkin"]
+    end
+
+    SVC -.->|"지표 · 추적"| MON
+
+    style SVC fill:#eef4ff,stroke:#3b6fd4
+    style INFRA fill:#f3f7ee,stroke:#5b8c3a
+    style MON fill:#fff6e8,stroke:#c98a1b
+    style GW fill:#dbe7ff,stroke:#3b6fd4
+    style PortOne fill:#f7ecff,stroke:#8549b8

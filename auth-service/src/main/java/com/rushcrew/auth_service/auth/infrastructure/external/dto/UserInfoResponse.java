@@ -4,10 +4,11 @@ import com.rushcrew.auth_service.auth.application.result.UserInfoResult;
 
 public record UserInfoResponse(
     Long userId,
+    String email,
     String name,
     String role
 ) {
     public UserInfoResult toResult() {
-        return new UserInfoResult(userId, name, role);
+        return new UserInfoResult(userId, email, name, role);
     }
 }

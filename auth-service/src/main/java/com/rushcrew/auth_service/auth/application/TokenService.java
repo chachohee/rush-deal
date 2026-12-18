@@ -11,6 +11,7 @@ import com.rushcrew.auth_service.auth.domain.policy.ConcurrentLoginPolicy;
 import com.rushcrew.auth_service.auth.domain.repository.RefreshTokenRepository;
 import com.rushcrew.auth_service.auth.domain.vo.UserId;
 import com.rushcrew.common.exception.BusinessException;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -77,7 +78,7 @@ public class TokenService {
 
         return accessTokenProvider.generateToken(
             user.id(),
-            user.name(),
+            user.email(),
             user.role()
         );
     }
@@ -110,20 +111,22 @@ public class TokenService {
         // 1. 해당 유저의 모든 Refresh Token 삭제
         refreshTokenRepository.deleteAllByUserId(userId);
 
-        // 2. 현재 Access Token 및 유저 자체를 블랙리스트 처리 (멱등성 보장)
+        // 2. 지금까지 발급된 Access Token 을 모두 무효화
+        //    다른 기기의 토큰이 더 늦게 만료될 수 있어 Access Token 최대 수명만큼 유지한다
+        tokenBlacklistService.blacklistUser(
+            userId,
+            LocalDateTime.now().plus(Duration.ofMillis(tokenPolicy.accessExpirationMillis()))
+        );
+
+        // 3. 현재 Access Token 블랙리스트 처리
         LocalDateTime expiryDate;
         try {
             expiryDate = accessTokenProvider.getExpiryDate(currentAccessToken);
         } catch (Exception e) {
-            // 토큰 파싱 실패 시 기본값 사용
-            expiryDate = LocalDateTime.now().plusHours(1);
+            // 이미 만료되었거나 잘못된 토큰인 경우 무시
+            return;
         }
-
-        tokenBlacklistService.blacklistAccessToken(
-            currentAccessToken,
-            expiryDate
-        );
-        tokenBlacklistService.blacklistUser(userId, expiryDate);
+        tokenBlacklistService.blacklistAccessToken(currentAccessToken, expiryDate);
     }
 
     public Long getUserIdFromRefreshToken(String refreshToken) {

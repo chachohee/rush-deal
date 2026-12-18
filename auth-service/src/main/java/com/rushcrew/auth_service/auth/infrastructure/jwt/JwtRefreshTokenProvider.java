@@ -2,6 +2,10 @@ package com.rushcrew.auth_service.auth.infrastructure.jwt;
 
 import com.rushcrew.auth_service.auth.application.port.RefreshTokenProvider;
 import com.rushcrew.auth_service.auth.infrastructure.properties.JwtProperties;
+import com.rushcrew.auth_service.auth.domain.exception.AuthErrorCode;
+import com.rushcrew.common.exception.BusinessException;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
@@ -44,13 +48,22 @@ public class JwtRefreshTokenProvider implements RefreshTokenProvider {
 
     @Override
     public Long getUserIdFromToken(String token) {
-        return Long.parseLong(
-            Jwts.parser()
-                .verifyWith(refreshSecretKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload()
-                .getSubject()
-        );
+        if (token == null || token.isBlank()) {
+            throw new BusinessException(AuthErrorCode.INVALID_TOKEN);
+        }
+        try {
+            return Long.parseLong(
+                Jwts.parser()
+                    .verifyWith(refreshSecretKey)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload()
+                    .getSubject()
+            );
+        } catch (ExpiredJwtException e) {
+            throw new BusinessException(AuthErrorCode.TOKEN_EXPIRED);
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new BusinessException(AuthErrorCode.INVALID_TOKEN);
+        }
     }
 }

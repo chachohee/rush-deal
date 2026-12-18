@@ -30,6 +30,10 @@ public class BlacklistedUser {
         return id.getValue();
     }
 
+    public long getBlacklistedAtEpochSecond() {
+        return blacklistedAt.atZone(ZoneId.systemDefault()).toEpochSecond();
+    }
+
     public long remainingMillis() {
         long expiresAtMillis = expiry.getExpiresAt()
             .atZone(ZoneId.systemDefault())

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rushcrew.auth_service.auth.domain.entity.RefreshToken;
 import com.rushcrew.auth_service.auth.domain.repository.RefreshTokenRepository;
 import com.rushcrew.auth_service.auth.infrastructure.properties.JwtProperties;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -87,7 +88,16 @@ public class RedisRefreshTokenRepository implements RefreshTokenRepository {
             return List.of();
         }
 
-        return tokens;
+        // 만료되어 사라진 토큰은 목록에서도 지워 동시 로그인 수에 세지 않는다
+        List<String> alive = new ArrayList<>();
+        for (String token : tokens) {
+            if (Boolean.TRUE.equals(redisTemplate.hasKey(TOKEN_PREFIX + token))) {
+                alive.add(token);
+            } else {
+                redisTemplate.opsForList().remove(key, 0, token);
+            }
+        }
+        return alive;
     }
 
     @Override

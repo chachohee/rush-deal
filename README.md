@@ -47,7 +47,7 @@
 - Docker 기반 서비스별 실행 환경 통일
 - `docker-compose-app.yml` 단일 파일로 전체 인프라·앱·모니터링 일괄 실행
 - Flyway로 명시적 DB 마이그레이션 관리 (silent schema drift 방지)
-- GitHub Actions + AWS ECS 기반 CI/CD 파이프라인
+- 팀 프로젝트 당시 GitHub Actions + AWS ECS로 배포 (현재는 배포하지 않고 로컬에서 실행)
 
 ### 모니터링 시스템 구축
 - Prometheus + Grafana 대시보드 3종 (서비스 헬스/Kafka/비즈니스 지표)
@@ -195,9 +195,9 @@
 ### Infrastructure
 | 분류 | 기술 |
 |------|------|
-| Cloud | AWS ECS (Fargate), RDS (PostgreSQL), ElastiCache (Redis), MSK (Kafka), ECR |
+| Cloud (팀 프로젝트 당시) | AWS ECS (Fargate), RDS (PostgreSQL), ElastiCache (Redis), MSK (Kafka), ECR |
 | Container | Docker, Docker Compose |
-| CI/CD | GitHub Actions, AWS CodeDeploy |
+| CI/CD (팀 프로젝트 당시) | GitHub Actions, AWS CodeDeploy |
 
 ### Monitoring
 | 분류 | 기술 |
@@ -383,7 +383,6 @@ rush-deal/
 ├── docker-compose-app.yml   # 로컬 전체 실행 (인프라 + 앱 + 모니터링)
 ├── Dockerfile.local         # 로컬 빌드용 (JAR 복사)
 ├── Dockerfile.elasticsearch # nori plugin 포함한 ES 이미지
-├── Dockerfile.template      # CI/CD용 (Docker 내부 빌드)
 ├── start-local.sh           # 로컬 전체 실행 스크립트
 ├── stop-local.sh            # 로컬 전체 종료 스크립트
 └── LOCAL_SETUP.md           # 로컬 실행 가이드

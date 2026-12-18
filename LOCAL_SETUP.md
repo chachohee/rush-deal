@@ -149,7 +149,6 @@ curl -X POST http://localhost:8080/api/v1/auth/login \
 | 파일 | 용도 |
 |------|------|
 | `Dockerfile.local` | 로컬 실행용. 로컬에서 빌드한 JAR을 그대로 복사 |
-| `Dockerfile.template` | CI/CD용. Docker 내부에서 Gradle 빌드부터 처리 |
 | `Dockerfile.elasticsearch` | nori 플러그인이 포함된 ES 8.18.8 커스텀 이미지 |
 
 `start-local.sh`와 `docker-compose-app.yml`은 `Dockerfile.local`을 사용합니다.

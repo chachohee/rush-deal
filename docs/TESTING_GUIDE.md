@@ -150,7 +150,7 @@ curl -X POST http://localhost:8080/api/v1/queue/policies \
 
 #### 셀러 대시보드
 
-브라우저: `http://localhost:3000/seller`
+브라우저: `http://localhost:3001/seller`
 - 진행 중 / 예정 / 마감 타임딜 KPI 카운트
 - 누적 / 7일 매출 · 주문 집계
 - 재고 부족 알림 (10개 미만 자동 표시)
@@ -204,7 +204,7 @@ VALUES
 
 ### 2-A. 브라우저 흐름 (권장)
 
-1. `http://localhost:3000` 에서 `user@rushdeal.com` 로그인
+1. `http://localhost:3001` 에서 `user@rushdeal.com` 로그인
 2. 상단의 **TIMEDEAL** 클릭 → "진행중" 탭에서 카드 선택
 3. 상세 페이지에서 **대기열 진입** 클릭
 4. 순위가 "활성화 (ACTIVE)" 로 변경되면 수량 / 포인트 입력

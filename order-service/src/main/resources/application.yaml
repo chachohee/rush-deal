@@ -52,8 +52,6 @@ spring:
     init:
       mode: ${SQL_INIT_MODE:never}
       encoding: UTF-8
-      schema-locations:
-        - classpath:sql/batch-schema.sql
 
   kafka:
     bootstrap-servers: ${KAFKA_BROKERS:localhost:9092}

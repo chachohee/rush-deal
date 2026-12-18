@@ -30,7 +30,7 @@ warn() { echo -e "  \033[33m! $1\033[0m"; }
 # ============================================
 step "1. 계정 생성 (master / seller / user)"
 for spec in \
-  'master@rushdeal.com 관리자 MASTER' \
+  'master@rushdeal.com 관리자 USER' \
   'seller@rushdeal.com 판매자 SELLER' \
   'user@rushdeal.com   사용자 USER'; do
   read -r email name role <<<"$spec"
@@ -38,8 +38,11 @@ for spec in \
     -H "Content-Type: application/json" \
     -d "{\"email\":\"$email\",\"password\":\"pass1234!\",\"name\":\"$name\",\"role\":\"$role\"}" \
     >/dev/null 2>&1 || true
-  ok "$email ($role)"
+  ok "$email"
 done
+# 관리자(MASTER)는 회원가입으로 만들 수 없으므로 DB 에서 역할을 바꾼다
+$PG -c "UPDATE user_schema.p_user SET role='MASTER' WHERE email='master@rushdeal.com';" >/dev/null
+ok "master@rushdeal.com 을 MASTER 로 변경"
 
 # ============================================
 # 2) 로그인

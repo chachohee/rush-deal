@@ -37,10 +37,12 @@
 ### 1-A. 관리자 (MASTER)
 
 ```bash
-# 회원가입 (이미 했다면 스킵)
+# 회원가입 (이미 했다면 스킵). MASTER 로는 가입할 수 없으므로 USER 로 가입한 뒤 DB 에서 역할을 바꾼다
 curl -X POST http://localhost:8080/api/v1/auth/signup \
   -H "Content-Type: application/json" \
-  -d '{"email":"master@rushdeal.com","password":"pass1234!","name":"관리자","role":"MASTER"}'
+  -d '{"email":"master@rushdeal.com","password":"pass1234!","name":"관리자","role":"USER"}'
+docker exec rushdeal_postgres psql -U rushdeal -d rushdeal \
+  -c "UPDATE user_schema.p_user SET role='MASTER' WHERE email='master@rushdeal.com';"
 
 # 로그인 → accessToken 획득
 MASTER=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
@@ -118,8 +120,10 @@ curl -X POST http://localhost:8080/api/v1/timedeals \
 curl -X POST http://localhost:8080/api/v1/stocks \
   -H "Authorization: Bearer $MASTER" \
   -H "Content-Type: application/json" \
-  -d '{"productId":"<상품 ID>","totalStock":100}'
+  -d '{"productId":"<타임딜 상품 ID>","totalStock":100}'
 ```
+
+> `productId` 에는 상품 ID 가 아니라 **타임딜 상품 ID** 를 넣습니다. 타임딜 상세 응답의 `timeDealProdutResultList[].id` 이고, 옵션마다 하나씩 등록합니다.
 
 #### 대기열 정책 등록 (대기열 진입 선결 조건 — MASTER 권한)
 
@@ -228,12 +232,12 @@ curl -s "http://localhost:8080/api/v1/queues/rank?productId=$PRODUCT_ID" \
   -H "Authorization: Bearer $USER" \
   -H "X-Queue-Token: $TOKEN"
 
-# (3) ACTIVE 상태가 되면 — TimeDealDetail 의 timeDealProdutResultList[0].id 가 timeDealStockId
+# (3) ACTIVE 상태가 되면 — TimeDealDetail 의 timeDealProdutResultList[0].stockId 가 timeDealStockId (재고를 등록해야 생김)
 STOCK_ID=$(curl -s "http://localhost:8080/api/v1/timedeals/$TIMEDEAL_ID" \
-  -H "Authorization: Bearer $USER" | jq -r '.timeDealProdutResultList[0].id')
+  -H "Authorization: Bearer $USER" | jq -r '.timeDealProdutResultList[0].stockId')
 
 # (4) 주문 생성 (포인트 19000 전액 사용 예시)
-ORDER_ID=$(curl -s -X POST http://localhost:8080/api/v1/orders \
+SAGA_ID=$(curl -s -X POST http://localhost:8080/api/v1/orders \
   -H "Authorization: Bearer $USER" \
   -H "Content-Type: application/json" \
   -H "X-Queue-Token: $TOKEN" \
@@ -250,26 +254,30 @@ ORDER_ID=$(curl -s -X POST http://localhost:8080/api/v1/orders \
       \"addressDetail\":\"4층 401호\",
       \"deliveryMessage\":\"문 앞에 놓아주세요\"
     }
-  }" | jq -r '.data.orderId')
+  }" | jq -r '.data.sagaId')
 
-echo "주문 ID: $ORDER_ID"
+# (5) 주문은 비동기로 처리된다. status 가 COMPLETED 가 되면 orderId 를 쓸 수 있다
+curl -s "http://localhost:8080/api/v1/orders/saga/$SAGA_ID" \
+  -H "Authorization: Bearer $USER" | jq '.data | {status, orderId, errorMessage}'
+ORDER_ID=<위에서 받은 orderId>
 ```
 
-응답: `{ data: { orderId, status: "PENDING", ... } }`
+주문이 만들어지면 상태는 `PENDING`(결제 대기)이고, 15분 안에 결제하지 않으면 자동으로 취소됩니다.
 
 ### 2-C. 결제 단계
 
 ```bash
-# (5) 결제 준비 — PortOne 결제창 파라미터 반환
-curl -s -X POST "http://localhost:8080/api/v1/payments/prepare" \
+# (6) 결제 준비 — 결제 금액과 portOnePaymentId 반환
+#     포인트로 전액 결제하면 portOnePaymentId 가 null 이고 주문이 바로 PAID 가 된다
+curl -s -X POST "http://localhost:8080/api/v1/orders/$ORDER_ID/payment" \
+  -H "Authorization: Bearer $USER"
+
+# (7) 브라우저의 PortOne 결제창에서 결제 완료 후 웹훅으로 자동 처리됨
+#     API 직접 검증 시: portOnePaymentId 를 결제 완료 엔드포인트로 전달
+curl -s -X POST "http://localhost:8080/api/v1/payments/complete" \
   -H "Authorization: Bearer $USER" \
   -H "Content-Type: application/json" \
-  -d "{\"orderId\":\"$ORDER_ID\", \"totalAmount\": <주문금액>}"
-
-# (6) 브라우저의 PortOne 결제창에서 결제 완료 후 웹훅으로 자동 처리됨
-#     API 직접 검증 시: portOnePaymentId 를 결제 완료 엔드포인트로 전달
-curl -s -X POST "http://localhost:8080/api/v1/payments/complete/$PORT_ONE_PAYMENT_ID" \
-  -H "Authorization: Bearer $USER"
+  -d "{\"portOnePaymentId\":\"$PORT_ONE_PAYMENT_ID\"}"
 ```
 
 결제 완료 후 주문 상태 확인:
@@ -284,7 +292,7 @@ curl -s "http://localhost:8080/api/v1/orders/$ORDER_ID" \
 ### 2-D. 구매 확정
 
 ```bash
-# (7) 사용자가 직접 확정 (또는 결제 후 7일 자동 확정)
+# (8) 사용자가 직접 확정 (또는 결제 후 7일 자동 확정)
 curl -X POST "http://localhost:8080/api/v1/orders/$ORDER_ID/confirm" \
   -H "Authorization: Bearer $USER"
 ```
@@ -340,7 +348,7 @@ BUILD SUCCESSFUL
 55 actionable tasks: 55 executed
 ```
 
-12개 테스트 클래스, 38개 케이스 전부 통과 (약 6분 소요). 전체 목록은 `README.md` → `🧪 테스트 자동화` 섹션 참고.
+20개 테스트 클래스, 110개 케이스 전부 통과 (약 6분 소요). 전체 목록은 `README.md` → `🧪 테스트 자동화` 섹션 참고.
 
 ### 특정 서비스만 재실행
 

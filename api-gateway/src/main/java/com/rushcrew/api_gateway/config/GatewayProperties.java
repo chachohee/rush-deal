@@ -9,5 +9,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 public record GatewayProperties(
     @NotEmpty
-    List<String> publicPaths
+    List<String> publicPaths,
+    @NotEmpty
+    List<String> internalPaths
 ) {}

@@ -22,6 +22,7 @@ public enum GatewayErrorCode implements ErrorCode {
 
     // 일반 에러
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON-001", "서버 내부 오류가 발생했습니다."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "COMMON-003", "요청한 경로를 찾을 수 없습니다."),
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "COMMON-002", "잘못된 요청입니다.");
 
 

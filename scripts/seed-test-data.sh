@@ -90,13 +90,13 @@ declare -a PRODUCT_IDS=()
 CATEGORIES=(CLOTHES SHOES BAG HEADWEAR ACCESSORY)
 NAMES=("기본 티셔츠" "러닝화" "토트백" "비니" "체인 목걸이")
 PRICES=(29000 89000 49000 19000 35000)
-# picsum.photos 의 seed 기반 placeholder — 인터넷만 되면 동일 이미지가 안정적으로 노출됨
+# 상품에 맞는 Unsplash 무료 사진 (순서는 NAMES 와 같다). 인터넷에 연결돼 있어야 보인다
 IMAGES=(
-  "https://picsum.photos/seed/tshirt/600/600"
-  "https://picsum.photos/seed/runningshoes/600/600"
-  "https://picsum.photos/seed/totebag/600/600"
-  "https://picsum.photos/seed/beanie/600/600"
-  "https://picsum.photos/seed/necklace/600/600"
+  "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600&h=600&fit=crop&q=80"
+  "https://images.unsplash.com/photo-1560769629-975ec94e6a86?w=600&h=600&fit=crop&q=80"
+  "https://images.unsplash.com/photo-1544816155-12df9643f363?w=600&h=600&fit=crop&q=80"
+  "https://images.unsplash.com/photo-1510598969022-c4c6c5d05769?w=600&h=600&fit=crop&q=80"
+  "https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=600&h=600&fit=crop&q=80"
 )
 for i in 0 1 2 3 4; do
   body=$(jq -nc \
@@ -161,13 +161,14 @@ done
 # 8) 상태 강제 전환 (DB 직접 수정 — @Future 검증 우회)
 # ============================================
 step "8. 상태 강제 전환"
+# 타임딜 시각은 UTC 로 저장된다. DB 시간대가 한국이라 NOW() 를 그대로 넣으면 9시간 뒤가 된다.
 
 for tid in "$T2" "$T3"; do
   $PG -c "
     UPDATE time_deal_schema.p_time_deal
        SET status='IN_PROGRESS',
-           start_at = NOW() - INTERVAL '5 minutes',
-           end_at   = NOW() + INTERVAL '24 hours'
+           start_at = NOW() AT TIME ZONE 'UTC' - INTERVAL '5 minutes',
+           end_at   = NOW() AT TIME ZONE 'UTC' + INTERVAL '24 hours'
      WHERE id = '$tid';
   " >/dev/null
 done
@@ -176,8 +177,8 @@ ok "IN_PROGRESS 2개 ($T2, $T3)"
 $PG -c "
   UPDATE time_deal_schema.p_time_deal
      SET status='ENDED',
-         start_at = NOW() - INTERVAL '2 hours',
-         end_at   = NOW() - INTERVAL '1 hour'
+         start_at = NOW() AT TIME ZONE 'UTC' - INTERVAL '2 hours',
+         end_at   = NOW() AT TIME ZONE 'UTC' - INTERVAL '1 hour'
    WHERE id = '$T4';
 " >/dev/null
 ok "ENDED 1개 ($T4)"

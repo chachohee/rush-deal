@@ -188,7 +188,9 @@ services:
       - rushdeal-network
 
   minio:
-    image: minio/minio:latest
+    # minio/minio 이미지는 더 이상 받을 수 없어 Chainguard 가 배포하는 MinIO 를 쓴다 (mc 포함)
+    image: cgr.dev/chainguard/minio:latest
+    user: "0"
     container_name: rushdeal_minio
     command: server /data --console-address ":9001"
     environment:
@@ -200,7 +202,7 @@ services:
     volumes:
       - rushdeal_minio_data:/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD-SHELL", "mc alias set health http://localhost:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD && mc ready health"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -209,7 +211,7 @@ services:
       - rushdeal-network
 
   minio-init:
-    image: minio/mc:latest
+    image: cgr.dev/chainguard/minio:latest
     container_name: rushdeal_minio_init
     depends_on:
       minio:

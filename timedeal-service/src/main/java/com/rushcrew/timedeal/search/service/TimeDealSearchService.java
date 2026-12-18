@@ -58,6 +58,8 @@ public class TimeDealSearchService {
 
         Highlight highlight = new Highlight(
             HighlightParameters.builder()
+                // 제목에 HTML이 들어 있어도 글자로만 보이게 한다. <mark>만 실제 태그로 나간다.
+                .withEncoder("html")
                 .withPreTags("<mark>")
                 .withPostTags("</mark>")
                 .build(),

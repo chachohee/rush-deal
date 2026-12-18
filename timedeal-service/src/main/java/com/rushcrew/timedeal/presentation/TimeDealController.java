@@ -59,7 +59,7 @@ public class TimeDealController {
     @PatchMapping("/{timeDealId}")
     @PreAuthorize("hasAnyRole('MASTER', 'SELLER')")
     public ResponseEntity<UpdateTimeDealResponse> updateTimeDeal(
-        @Valid UpdateTimeDealRequest request,
+        @Valid @RequestBody UpdateTimeDealRequest request,
         @PathVariable UUID timeDealId,
         @AuthenticationPrincipal UserDetailsImpl principal
     ) {
@@ -87,6 +87,18 @@ public class TimeDealController {
         Page<TimeDealResult> result = timeDealService.getTimeDeals(status, pageable);
         Page<TimeDealResponse> response = result.map(TimeDealResponse::from);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/seller/me")
+    @PreAuthorize("hasAnyRole('MASTER', 'SELLER')")
+    public ResponseEntity<Page<TimeDealResponse>> getMyTimeDeals(
+        @AuthenticationPrincipal UserDetailsImpl principal,
+        @RequestParam(required = false) TimeDealStatus status,
+        @SortDefault(sort = "createdAt", direction = Direction.DESC) Pageable pageable
+    ) {
+        return ResponseEntity.ok(timeDealService
+            .getSellerTimeDeals(principal.userId(), status, pageable)
+            .map(TimeDealResponse::from));
     }
 
     @GetMapping("/admin/all")

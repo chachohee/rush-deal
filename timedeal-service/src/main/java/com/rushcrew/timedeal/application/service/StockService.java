@@ -5,12 +5,11 @@ import com.rushcrew.timedeal.application.command.CreateStockCommand;
 import com.rushcrew.timedeal.application.command.ReserveStockCommand;
 import com.rushcrew.timedeal.application.command.RestoreStockCommand;
 import com.rushcrew.timedeal.application.command.UpdateStockCountCommand;
-import com.rushcrew.timedeal.application.result.ConfirmStockResult;
 import com.rushcrew.timedeal.application.result.CreateStockResult;
-import com.rushcrew.timedeal.application.result.ReserveStockResult;
 import com.rushcrew.timedeal.application.result.StockLogResult;
 import com.rushcrew.timedeal.application.result.StockResult;
 import com.rushcrew.timedeal.application.result.UpdateStockCountResult;
+import com.rushcrew.timedeal.domain.vo.EventType;
 import com.rushcrew.timedeal.domain.vo.TimeDealStockStatus;
 
 import java.util.List;
@@ -33,15 +32,19 @@ public interface StockService {
 
     StockResult getStock(Long userId, String role, UUID stockId);
 
-    ReserveStockResult reserveStock(ReserveStockCommand command);
 
-    ConfirmStockResult confirmStock(ConfirmStockCommand command);
 
-    void restoreStock(RestoreStockCommand command);
 
-    Page<StockLogResult> getStockLogs(UUID stockId, String eventType, Pageable pageable);
+    Page<StockLogResult> getStockLogs(UUID stockId, EventType eventType, Pageable pageable);
 
-	void reserveStocksBatch(List<ReserveStockCommand> commands);
+	/**
+	 * 주문 한 건의 재고를 모두 예약하거나, 하나라도 안 되면 모두 예약하지 않는다.
+	 * 같은 주문이 다시 들어오면 재고는 그대로 두고 예약 완료 이벤트만 다시 보낸다.
+	 */
+	void reserveStocksBatch(UUID timeDealId, UUID productId, List<ReserveStockCommand> commands);
+
+	/** 결제가 끝난 주문의 예약 재고를 판매 재고로 바꾼다. 이미 처리했거나 취소된 주문은 건너뛴다. */
+	void confirmStocksBatch(List<ConfirmStockCommand> commands);
 
 	void restoreStocksBatch(List<RestoreStockCommand> commands);
 }

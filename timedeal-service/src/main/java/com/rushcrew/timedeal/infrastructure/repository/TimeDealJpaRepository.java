@@ -6,6 +6,9 @@ import com.rushcrew.timedeal.application.result.TimeDealResult;
 import com.rushcrew.timedeal.domain.entity.TimeDeal;
 import com.rushcrew.timedeal.domain.entity.TimeDealProduct;
 import com.rushcrew.timedeal.domain.vo.TimeDealStatus;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -59,6 +62,61 @@ public interface TimeDealJpaRepository extends JpaRepository<TimeDeal, UUID> {
         @Param(value = "status") TimeDealStatus status,
         Pageable pageable
     );
+
+    @Query("""
+                SELECT new com.rushcrew.timedeal.application.result.TimeDealResult(
+                            td.id,
+                            td.timeDealInfo.title,
+                            td.timeDealInfo.description,
+                            td.price.amount,
+                            td.period.startAt,
+                            td.period.endAt,
+                            td.status,
+                            td.imageUrl
+                       )
+                FROM TimeDeal td
+                WHERE td.timeDealInfo.sellerId = :sellerId
+                  AND (:status IS NULL OR td.status = :status)
+                  AND td.deletedAt IS NULL
+        """)
+    Page<TimeDealResult> findAllBySellerId(
+        @Param(value = "sellerId") Long sellerId,
+        @Param(value = "status") TimeDealStatus status,
+        Pageable pageable
+    );
+
+    @Query(value = """
+            SELECT td.id FROM time_deal_schema.p_time_deal td
+            WHERE td.id IN (:ids)
+            ORDER BY td.id
+            FOR UPDATE
+        """, nativeQuery = true)
+    List<UUID> lockByIds(@Param("ids") Collection<UUID> ids);
+
+    @Query(value = """
+            SELECT td.id FROM time_deal_schema.p_time_deal td
+            WHERE td.id IN (
+                SELECT s.time_deal_id FROM time_deal_schema.p_time_deal_stock s WHERE s.id IN (:stockIds)
+            )
+            ORDER BY td.id
+            FOR UPDATE
+        """, nativeQuery = true)
+    List<UUID> lockByStockIds(@Param("stockIds") Collection<UUID> stockIds);
+
+    @Query("""
+            SELECT td.id FROM TimeDeal td
+            WHERE td.status = com.rushcrew.timedeal.domain.vo.TimeDealStatus.SCHEDULED
+              AND td.period.startAt <= :now AND td.deletedAt IS NULL
+        """)
+    List<UUID> findIdsToStart(@Param("now") Instant now);
+
+    @Query("""
+            SELECT td.id FROM TimeDeal td
+            WHERE td.status IN (com.rushcrew.timedeal.domain.vo.TimeDealStatus.IN_PROGRESS,
+                                com.rushcrew.timedeal.domain.vo.TimeDealStatus.SOLD_OUT)
+              AND td.period.endAt <= :now AND td.deletedAt IS NULL
+        """)
+    List<UUID> findIdsToEnd(@Param("now") Instant now);
 
     @Query("""
                    SELECT td

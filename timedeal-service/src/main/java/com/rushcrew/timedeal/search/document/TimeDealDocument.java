@@ -1,9 +1,9 @@
 package com.rushcrew.timedeal.search.document;
 
+import java.util.stream.Stream;
 import com.rushcrew.timedeal.application.model.ProductSearchInfo;
 import com.rushcrew.timedeal.domain.entity.TimeDeal;
 import java.time.Instant;
-import java.util.List;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -89,7 +89,7 @@ public class TimeDealDocument {
             .startAt(td.getPeriod().getStartAt())
             .endAt(td.getPeriod().getEndAt())
             .suggest(new Completion(
-                List.of(title, productName, companyName).stream()
+                Stream.of(title, productName, companyName)
                     .filter(s -> s != null && !s.isBlank())
                     .toArray(String[]::new)
             ))

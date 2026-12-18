@@ -10,7 +10,6 @@ import com.rushcrew.timedeal.domain.vo.ProductItemIds;
 import com.rushcrew.timedeal.domain.vo.Quantity;
 import com.rushcrew.timedeal.domain.vo.StockCounts;
 import com.rushcrew.timedeal.domain.vo.TimeDealProductStatus;
-import com.rushcrew.timedeal.domain.vo.TimeDealStatus;
 import com.rushcrew.timedeal.domain.vo.TimeDealStockStatus;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
@@ -95,7 +94,7 @@ public class TimeDealStock extends BaseEntity {
             .timeDealProduct(timeDealProduct)
             .timeDealId(timeDealProduct.getTimeDeal().getId())
             .itemIds(
-                ProductItemIds.of(command.productId(), timeDealProduct.getItemIds().getOptionId()))
+                timeDealProduct.getItemIds())
             .stockCounts(StockCounts.init(command.totalStock()))
             .status(TimeDealStockStatus.AVAILABLE)
             .originalPrice(originalPrice)
@@ -141,6 +140,9 @@ public class TimeDealStock extends BaseEntity {
         this.softDelete(userId);
         this.getTimeDealProduct().updateStatus(TimeDealProductStatus.OUT_OF_STOCK);
 
+        if (beforeAvailable == 0) {
+            return; // 이미 다 팔린 재고는 남은 수량을 정리한 기록이 필요 없다
+        }
         StockLog log = StockLog.addLog(
             this, EventType.ADMIN_CONTROL, beforeAvailable,
             "재고 삭제 전 남은 재고 처리 (" + beforeAvailable + " -> 0)"
@@ -156,7 +158,6 @@ public class TimeDealStock extends BaseEntity {
         this.stockCounts = this.stockCounts.reserve(quantity);
 
         if (this.stockCounts.getAvailable() == 0) {
-            this.timeDealProduct.getTimeDeal().updateStatus(TimeDealStatus.SOLD_OUT);
             this.status = TimeDealStockStatus.RESERVED;
             this.timeDealProduct.updateStatus(TimeDealProductStatus.OUT_OF_STOCK);
         }
@@ -195,6 +196,9 @@ public class TimeDealStock extends BaseEntity {
     }
 
     private void updateStatus() {
+        if (this.isDeleted()) {
+            return; // 삭제한 재고는 환불로 수량이 늘어도 다시 판매하지 않는다
+        }
         this.status = TimeDealStockStatus.AVAILABLE;
         this.timeDealProduct.updateStatus(TimeDealProductStatus.IN_STOCK);
     }

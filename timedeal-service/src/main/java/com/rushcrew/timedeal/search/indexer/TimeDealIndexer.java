@@ -1,5 +1,7 @@
 package com.rushcrew.timedeal.search.indexer;
 
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import com.rushcrew.timedeal.application.model.ProductSearchInfo;
 import com.rushcrew.timedeal.domain.entity.TimeDeal;
 import com.rushcrew.timedeal.domain.port.ProductClient;
@@ -21,6 +23,7 @@ public class TimeDealIndexer {
     private final TimeDealRepository timeDealRepository;
     private final ProductClient productClient;
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public void index(UUID timeDealId) {
         TimeDeal td = timeDealRepository.findById(timeDealId).orElse(null);
         if (td == null) {
@@ -43,6 +46,7 @@ public class TimeDealIndexer {
         }
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public void updateStatus(UUID timeDealId, TimeDealStatus status) {
         searchRepository.findById(timeDealId.toString()).ifPresentOrElse(doc -> {
             doc.setStatus(status.name());

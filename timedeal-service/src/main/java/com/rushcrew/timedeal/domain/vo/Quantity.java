@@ -17,7 +17,7 @@ public class Quantity {
     private Long quantity;
 
     private Quantity(Long quantity) {
-        if (quantity == 0) {
+        if (quantity == null || quantity == 0) {
             throw new BusinessException(TimeDealErrorCode.INVALID_QUANTITY_RANGE);
         }
         this.quantity = quantity;
@@ -32,6 +32,9 @@ public class Quantity {
     }
 
     public static Quantity positive(Long quantity) {
+        if (quantity == null || quantity <= 0) {
+            throw new BusinessException(TimeDealErrorCode.INVALID_QUANTITY_RANGE);
+        }
         return new Quantity(quantity);
     }
 }

@@ -1,5 +1,7 @@
 package com.rushcrew.product.application.service.impl;
 
+import com.rushcrew.product.domain.exception.ProductErrorCode;
+import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.product.application.ProductFilter;
 import com.rushcrew.product.application.command.CreateProductCommand;
 import com.rushcrew.product.application.command.UpdateProductCommand;
@@ -97,13 +99,32 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    public ProductDetailResult getProductDetail(UUID productId) {
-        Product product = productRepository.findProductDetail(productId)
-            .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 상품입니다."));
+    public Page<ProductResult> getAllProductsForAdmin(Pageable pageable) {
+        return productRepository.findAllNotDeleted(pageable).map(ProductResult::from);
+    }
 
-        List<ProductOptionResult> optionResultList =
-            product.getOptions().stream().map(ProductOptionResult::from).toList();
+    @Override
+    public Page<ProductResult> getMyProducts(Long sellerId, Pageable pageable) {
+        return productRepository.findBySellerId(sellerId, pageable).map(ProductResult::from);
+    }
+
+    @Override
+    public ProductDetailResult getProductDetail(UUID productId, Long userId, String role) {
+        Product product = productRepository.findProductDetail(productId)
+            .filter(found -> found.getIsActive() || canManage(found, userId, role))
+            .orElseThrow(() -> new BusinessException(ProductErrorCode.NOT_FOUND_PRODUCT));
+
+        List<ProductOptionResult> optionResultList = product.getOptions().stream()
+            .filter(option -> !option.isDeleted())
+            .map(ProductOptionResult::from)
+            .toList();
 
         return ProductDetailResult.of(product, optionResultList);
+    }
+
+    // 비활성 상품은 관리자와 상품을 등록한 판매자만 볼 수 있다
+    private boolean canManage(Product product, Long userId, String role) {
+        return "MASTER".equals(role)
+            || ("SELLER".equals(role) && product.getSellerId().getId().equals(userId));
     }
 }

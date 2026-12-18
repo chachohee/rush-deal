@@ -52,8 +52,7 @@ public class OptionServiceImpl implements OptionService {
         Product product = productPolicy.findAndValidateProduct(productId);
         productPolicy.validateSellerPermission(product, userId, role);
 
-        ProductOption option = productRepository.findOptionBySkuId(skuId)
-            .orElseThrow(() -> new BusinessException(ProductErrorCode.NOT_FOUND_OPTION));
+        ProductOption option = findOption(productId, skuId);
         UpdateOptionParams params = new UpdateOptionParams(command.size(), command.color());
 
         option.update(params);
@@ -67,8 +66,14 @@ public class OptionServiceImpl implements OptionService {
         Product product = productPolicy.findAndValidateProduct(productId);
         productPolicy.validateSellerPermission(product, userId, role);
 
-        ProductOption option = productRepository.findOptionBySkuId(skuId)
-            .orElseThrow(() -> new BusinessException(ProductErrorCode.NOT_FOUND_OPTION));
+        ProductOption option = findOption(productId, skuId);
         option.softDelete(userId);
+    }
+
+    // 다른 상품의 옵션을 고칠 수 없도록 이 상품에 속한 옵션만 찾는다
+    private ProductOption findOption(UUID productId, UUID skuId) {
+        return productRepository.findOptionBySkuId(skuId)
+            .filter(option -> option.getProduct().getId().equals(productId))
+            .orElseThrow(() -> new BusinessException(ProductErrorCode.NOT_FOUND_OPTION));
     }
 }

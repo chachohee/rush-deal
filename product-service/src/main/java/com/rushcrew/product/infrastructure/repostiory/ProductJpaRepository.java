@@ -17,6 +17,10 @@ import org.springframework.stereotype.Repository;
 public interface ProductJpaRepository extends JpaRepository<Product, UUID> {
 
     Optional<Product> findByIdAndDeletedAtIsNull(UUID productId);
+
+    Page<Product> findBySellerId_IdAndDeletedAtIsNull(Long sellerId, Pageable pageable);
+
+    Page<Product> findAllByDeletedAtIsNull(Pageable pageable);
            
            
     @Query(value = """
@@ -26,7 +30,9 @@ public interface ProductJpaRepository extends JpaRepository<Product, UUID> {
                           p.productInfo.name,
                           p.productInfo.description,
                           p.price.amount,
-                          p.imageUrl
+                          p.imageUrl,
+                          p.category,
+                          p.isActive
                      )
                 FROM Product p
                 WHERE p.isActive = true
@@ -46,7 +52,6 @@ public interface ProductJpaRepository extends JpaRepository<Product, UUID> {
                     FROM Product p
                     LEFT JOIN FETCH p.options
                     WHERE p.id = :productId
-                      AND p.isActive = true
                       AND p.deletedAt IS NULL
         """)
     Optional<Product> findProductDetail(UUID productId);

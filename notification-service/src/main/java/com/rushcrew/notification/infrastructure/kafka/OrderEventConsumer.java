@@ -1,5 +1,6 @@
 package com.rushcrew.notification.infrastructure.kafka;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rushcrew.notification.application.NotificationService;
@@ -66,7 +67,8 @@ public class OrderEventConsumer {
             notificationService.create(userId, type,
                 titleFn.apply(orderId), messageFn.apply(orderId), linkFn.apply(orderId));
             log.info("[Notification] {} 알림 생성 userId={} orderId={}", type, userId, orderId);
-        } catch (Exception e) {
+        } catch (JsonProcessingException e) {
+            // 형식이 잘못된 메시지만 건너뛴다. DB 장애 등은 그대로 던져 Kafka 가 다시 시도하게 한다
             log.error("[Notification] {} 처리 실패: {}", type, e.getMessage(), e);
         }
     }

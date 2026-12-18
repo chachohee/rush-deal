@@ -34,7 +34,7 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public List<NotificationDto> list(Long userId, int size) {
-        return repository.findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(0, size))
+        return repository.findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(0, Math.clamp(size, 1, 100)))
             .stream().map(NotificationDto::from).toList();
     }
 

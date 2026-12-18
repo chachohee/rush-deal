@@ -1,5 +1,6 @@
 package com.rushcrew.notification.infrastructure.kafka;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rushcrew.notification.application.NotificationService;
@@ -50,7 +51,8 @@ public class AccountEventConsumer {
                 default -> log.warn("[Notification] 알 수 없는 account 이벤트 type={}", type);
             }
             log.info("[Notification] {} 알림 생성 - userId={}", type, userId);
-        } catch (Exception e) {
+        } catch (JsonProcessingException e) {
+            // 형식이 잘못된 메시지만 건너뛴다. DB 장애 등은 그대로 던져 Kafka 가 다시 시도하게 한다
             log.error("[Notification] user.account.event 처리 실패: {}", e.getMessage(), e);
         }
     }

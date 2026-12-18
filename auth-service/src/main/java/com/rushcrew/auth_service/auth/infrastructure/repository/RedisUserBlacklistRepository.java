@@ -16,7 +16,6 @@ public class RedisUserBlacklistRepository implements UserBlacklistRepository {
     private final StringRedisTemplate redisTemplate;
 
     private static final String USER_BLACKLIST_PREFIX = "blacklist:user:";
-    private static final String REVOKED_MARKER = "all_revoked";
 
     @Override
     public void blacklistUser(BlacklistedUser user) {
@@ -30,7 +29,8 @@ public class RedisUserBlacklistRepository implements UserBlacklistRepository {
 
             redisTemplate.opsForValue().set(
                 key,
-                REVOKED_MARKER,
+                // 게이트웨이가 이 시각(초) 이전에 발급된 토큰만 막는다
+                String.valueOf(user.getBlacklistedAtEpochSecond()),
                 ttl,
                 TimeUnit.MILLISECONDS
             );

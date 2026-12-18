@@ -50,3 +50,5 @@ secrets/
 
 ### Q Classes
 **/generated/
+
+.DS_Store

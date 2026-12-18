@@ -4,6 +4,7 @@ import com.rushcrew.timedeal.application.result.StockLogResult;
 import com.rushcrew.timedeal.application.result.StockResult;
 import com.rushcrew.timedeal.domain.entity.StockLog;
 import com.rushcrew.timedeal.domain.entity.TimeDealStock;
+import com.rushcrew.timedeal.domain.vo.EventType;
 import com.rushcrew.timedeal.domain.vo.TimeDealStockStatus;
 
 import java.util.List;
@@ -77,7 +78,7 @@ public interface StockJpaRepository extends JpaRepository<TimeDealStock, UUID> {
 			WHERE tds.id = :stockId
 			  AND tds.deletedAt IS NULL
 		""")
-	StockResult findStockResultById(
+	Optional<StockResult> findStockResultById(
 		@Param("stockId") UUID stockId
 	);
 
@@ -136,20 +137,12 @@ public interface StockJpaRepository extends JpaRepository<TimeDealStock, UUID> {
         """)
     Page<StockLogResult> findLogByIdAndFilter(
         @Param("stockId") UUID stockId,
-        @Param("eventType") String eventType,
+        @Param("eventType") EventType eventType,
         Pageable pageable
     );
 
 
-    @Query("""
-                SELECT tds
-                FROM TimeDealStock tds
-                JOIN FETCH tds.timeDealProduct tdp
-                JOIN FETCH tdp.timeDeal td
-                WHERE tds.id = :stockId
-                  AND tds.deletedAt IS NULL
-     """)
-    Optional<TimeDealStock> findStockForReservation(@Param("stockId") UUID stockId);
+    List<TimeDealStock> findByTimeDealIdAndDeletedAtIsNull(UUID timeDealId);
 
 	/**
 	 * ✅ 배치 재고 조회 (비관적 락)
@@ -157,6 +150,6 @@ public interface StockJpaRepository extends JpaRepository<TimeDealStock, UUID> {
 	 * - PESSIMISTIC_WRITE 락으로 동시성 제어
 	 */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("SELECT s FROM TimeDealStock s WHERE s.id IN :ids")
+	@Query("SELECT s FROM TimeDealStock s WHERE s.id IN :ids ORDER BY s.id")
 	List<TimeDealStock> findStocksForReservation(@Param("ids") List<UUID> ids);
 }

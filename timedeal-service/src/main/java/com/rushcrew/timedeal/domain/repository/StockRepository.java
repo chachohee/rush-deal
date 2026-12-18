@@ -4,6 +4,7 @@ import com.rushcrew.timedeal.application.result.StockLogResult;
 import com.rushcrew.timedeal.application.result.StockResult;
 import com.rushcrew.timedeal.domain.entity.StockLog;
 import com.rushcrew.timedeal.domain.entity.TimeDealStock;
+import com.rushcrew.timedeal.domain.vo.EventType;
 import com.rushcrew.timedeal.domain.vo.TimeDealStockStatus;
 
 import java.util.List;
@@ -23,13 +24,13 @@ public interface StockRepository {
 
     List<StockResult> findLowStockBySellerId(Long sellerId, Long threshold, int limit);
 
-    StockResult findStockResultById(UUID stockId);
+    Optional<StockResult> findStockResultById(UUID stockId);
 
     Optional<StockLog> findLastByStockIdAndOrderId(UUID stockId, UUID orderId);
 
-    Page<StockLogResult> findLogByIdAndFilter(UUID stockId, String eventType, Pageable pageable);
+    Page<StockLogResult> findLogByIdAndFilter(UUID stockId, EventType eventType, Pageable pageable);
 
-    Optional<TimeDealStock> findStockForReservation(UUID stockId);
+    List<TimeDealStock> findByTimeDealId(UUID timeDealId);
 
 	List<TimeDealStock> findStocksForReservation(List<UUID> stockIds);
 }

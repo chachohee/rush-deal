@@ -1,5 +1,9 @@
 package com.rushcrew.timedeal.application.service.impl;
 
+import com.rushcrew.timedeal.domain.vo.Price;
+import com.rushcrew.timedeal.domain.repository.StockRepository;
+import com.rushcrew.timedeal.domain.entity.TimeDealStock;
+import java.util.function.Function;
 import com.rushcrew.common.enums.UserRole;
 import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.common.global.error.CommonErrorCode;
@@ -51,6 +55,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TimeDealServiceImpl implements TimeDealService {
 
     private final TimeDealRepository timeDealRepository;
+    private final StockRepository stockRepository;
     private final ProductClient productClient;
     private final TimeDealPolicy timeDealPolicy;
     private final ApplicationEventPublisher eventPublisher;
@@ -63,7 +68,7 @@ public class TimeDealServiceImpl implements TimeDealService {
         ProductInfo productInfo = productClient.getProductItemIds(command.productId());
 
         Long sellerId = productInfo.sellerId();
-        if (role.equals(UserRole.SELLER.getDescription()) && !Objects.equals(userId, sellerId)) {
+        if (UserRole.SELLER.name().equals(role) && !Objects.equals(userId, sellerId)) {
             throw new BusinessException(CommonErrorCode.FORBIDDEN);
         }
 
@@ -73,7 +78,7 @@ public class TimeDealServiceImpl implements TimeDealService {
 
         CreateTimeDealParams params = new CreateTimeDealParams(
             TimeDealInfo.of(command.title(), command.description(), sellerId),
-            command.discountPrice(), command.limitQuantity(), command.period(), command.status(),
+            command.discountPrice(), command.limitQuantity(), command.period(), TimeDealStatus.SCHEDULED,
             command.productId(), productInfo.optionIds()
         );
         TimeDeal newTimeDeal = TimeDeal.create(params);
@@ -96,9 +101,18 @@ public class TimeDealServiceImpl implements TimeDealService {
     public UpdateTimeDealResult updateTimeDeal(
         Long userId, String role, UUID timeDealId, UpdateTimeDealCommand command
     ) {
+        timeDealRepository.lockByIds(List.of(timeDealId));
         TimeDeal timeDeal = timeDealRepository.findById(timeDealId)
             .orElseThrow(() -> new BusinessException(TimeDealErrorCode.NOT_FOUND_TIME_DEAL));
         timeDealPolicy.validateSellerPermission(timeDeal, userId, role);
+
+        if (command.discountPrice() != null) {
+            ProductInfo productInfo = productClient.getProductItemIds(
+                timeDeal.getTimeDealProducts().get(0).getItemIds().getProductId());
+            if (Price.of(command.discountPrice()).isMoreExpensiveThan(productInfo.price())) {
+                throw new BusinessException(TimeDealErrorCode.MUST_BE_CHEAPER);
+            }
+        }
 
         UpdateTimeDealParams params = new UpdateTimeDealParams(
             command.title(), command.description(), command.discountPrice(),
@@ -126,6 +140,7 @@ public class TimeDealServiceImpl implements TimeDealService {
     @Override
     @Transactional
     public void forceEndTimeDeal(UUID timeDealId) {
+        timeDealRepository.lockByIds(List.of(timeDealId));
         TimeDeal timeDeal = timeDealRepository.findById(timeDealId)
             .orElseThrow(() -> new BusinessException(TimeDealErrorCode.NOT_FOUND_TIME_DEAL));
         timeDeal.forceEnd();
@@ -143,6 +158,13 @@ public class TimeDealServiceImpl implements TimeDealService {
     }
 
     @Override
+    public Page<TimeDealResult> getSellerTimeDeals(
+        Long sellerId, TimeDealStatus status, Pageable pageable
+    ) {
+        return timeDealRepository.findAllBySellerId(sellerId, status, pageable);
+    }
+
+    @Override
     public Page<TimeDealResult> getAllTimeDealsForAdmin(TimeDealStatus status, Pageable pageable) {
         return timeDealRepository.findAllByStatus(status, pageable);
     }
@@ -152,8 +174,12 @@ public class TimeDealServiceImpl implements TimeDealService {
         TimeDeal timeDeal = timeDealRepository.findById(timeDealId)
             .orElseThrow(() -> new BusinessException(TimeDealErrorCode.NOT_FOUND_TIME_DEAL));
 
+        Map<UUID, TimeDealStock> stocks = stockRepository.findByTimeDealId(timeDealId).stream()
+            .collect(Collectors.toMap(stock -> stock.getTimeDealProduct().getId(), Function.identity()));
         List<TimeDealProductResult> timeDealProdutResultList =
-            timeDeal.getTimeDealProducts().stream().map(TimeDealProductResult::from).toList();
+            timeDeal.getTimeDealProducts().stream()
+                .map(product -> TimeDealProductResult.of(product, stocks.get(product.getId())))
+                .toList();
 
         return TimeDealDetailResult.of(timeDeal, timeDealProdutResultList);
     }
@@ -196,7 +222,10 @@ public class TimeDealServiceImpl implements TimeDealService {
     ) {
         List<UUID> idList = timeDealIds.stream().map(UUID::fromString).toList();
 
+        // 서버가 여러 대여도 한 번만 시작·종료되도록 잠근 뒤 상태를 읽는다
+        timeDealRepository.lockByIds(idList);
         List<TimeDeal> timeDealList = timeDealRepository.findAllById(idList);
+        Instant now = Instant.now();
         List<TimeDeal> updatedTimeDeals = new ArrayList<>();
 
         for (TimeDeal timeDeal : timeDealList) {
@@ -204,15 +233,16 @@ public class TimeDealServiceImpl implements TimeDealService {
 
             switch (newStatus) {
                 case IN_PROGRESS -> {
-                    if (previousStatus == TimeDealStatus.SCHEDULED) {
+                    if (previousStatus == TimeDealStatus.SCHEDULED
+                        && !timeDeal.getPeriod().getStartAt().isAfter(now)) {
                         timeDeal.updateStatus(newStatus);
                         updatedTimeDeals.add(timeDeal);
                     }
                 }
                 case ENDED -> {
-                    if (previousStatus == TimeDealStatus.IN_PROGRESS
-                        || previousStatus == TimeDealStatus.SOLD_OUT
-                    ) {
+                    if ((previousStatus == TimeDealStatus.IN_PROGRESS
+                        || previousStatus == TimeDealStatus.SOLD_OUT)
+                        && !timeDeal.getPeriod().getEndAt().isAfter(now)) {
                         timeDeal.updateStatus(newStatus);
                         updatedTimeDeals.add(timeDeal);
                     }

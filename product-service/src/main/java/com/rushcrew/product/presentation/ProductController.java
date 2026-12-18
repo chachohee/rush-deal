@@ -127,11 +127,36 @@ public class ProductController {
         return ResponseEntity.ok(response);
     }
 
+    // 관리자용 전체 상품 목록 (비활성 상품 포함)
+    @GetMapping("/admin/all")
+    @PreAuthorize("hasRole('MASTER')")
+    public ResponseEntity<Page<ProductResponse>> getAllProductsForAdmin(
+        @SortDefault(sort = "createdAt", direction = Direction.DESC) Pageable pageable
+    ) {
+        return ResponseEntity.ok(
+            productService.getAllProductsForAdmin(pageable).map(ProductResponse::from));
+    }
+
+    // 판매자 본인의 상품 목록 (비활성 상품 포함)
+    @GetMapping("/seller/me")
+    @PreAuthorize("hasAnyRole('MASTER', 'SELLER')")
+    public ResponseEntity<Page<ProductResponse>> getMyProducts(
+        @AuthenticationPrincipal UserDetailsImpl principal,
+        @SortDefault(sort = "createdAt", direction = Direction.DESC) Pageable pageable
+    ) {
+        return ResponseEntity.ok(
+            productService.getMyProducts(principal.userId(), pageable).map(ProductResponse::from));
+    }
+
     @GetMapping("/{productId}")
     public ResponseEntity<ProductDetailResponse> getProductDetail(
-        @PathVariable UUID productId
+        @PathVariable UUID productId,
+        @AuthenticationPrincipal UserDetailsImpl principal
     ) {
-        ProductDetailResult result = productService.getProductDetail(productId);
+        ProductDetailResult result = productService.getProductDetail(
+            productId,
+            principal == null ? null : principal.userId(),
+            principal == null ? null : principal.role());
         ProductDetailResponse response = ProductDetailResponse.from(result);
         return ResponseEntity.ok(response);
     }

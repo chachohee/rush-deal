@@ -1,5 +1,6 @@
 package com.rushcrew.queue.infrastructure.repository;
 
+import org.springframework.data.redis.core.script.RedisScript;
 import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.queue.common.QueueErrorCode;
 import com.rushcrew.queue.domain.entity.QueueToken;
@@ -28,6 +29,22 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class RedisQueueRepository implements QueueRepository {
 
+    /**
+     * 인원 확인과 등록을 한 번에 처리한다. 따로 하면 동시에 들어온 사람들이 최대 인원을 넘길 수 있다.
+     * 대기열 점수는 진입 시각(ms)이다. double이 정확히 담을 수 있는 범위라 순서가 뒤바뀌지 않는다.
+     */
+    private static final RedisScript<Long> ENTER_SCRIPT = RedisScript.of("""
+        redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[2])
+        if ARGV[5] == '1'
+            and redis.call('ZCARD', KEYS[1]) == 0
+            and redis.call('ZCARD', KEYS[2]) < tonumber(ARGV[4]) then
+          redis.call('ZADD', KEYS[2], ARGV[3], ARGV[1])
+          return 1
+        end
+        redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
+        return 0
+        """, Long.class);
+
     private final StringRedisTemplate redisTemplate;
 
     private static final String WAITING_KEY = "queue:wait:product:%s";
@@ -49,11 +66,12 @@ public class RedisQueueRepository implements QueueRepository {
      * "진짜 대기열/활성열에 살아있는지" 더블 체크. 없다면 좀비 키로 간주하고 삭제 후 재진입을 허용하는 방식으로 수정
      */
     @Override
-    public boolean register(QueueToken token, LocalDateTime dealEndTime, Integer activeTtl, Integer maxCapacity) {
+    public boolean register(QueueToken token, LocalDateTime dealEndTime, Integer activeTtl, Integer maxCapacity,
+        boolean immediateEntryAllowed) {
         // TTL 계산 : (이벤트 종료 시간 - 현재 시간)
         long secondsUntilClose = Duration.between(LocalDateTime.now(), dealEndTime).getSeconds();
 
-        if (secondsUntilClose < 0) {
+        if (secondsUntilClose <= 0) {
             // 이미 종료된 이벤트면 진입 불가 처리
             log.warn("[QUEUE:ERROR] 이미 종료된 이벤트입니다. productId={}", token.getProductId());
             throw new BusinessException(QueueErrorCode.NO_TIMEDEAL_PRODUCT);
@@ -83,7 +101,7 @@ public class RedisQueueRepository implements QueueRepository {
                 redisTemplate.delete(userIndexKey);
 
                 // 삭제하고 재시도 (재귀 호출)
-                return register(token, dealEndTime, activeTtl, maxCapacity);
+                return register(token, dealEndTime, activeTtl, maxCapacity, immediateEntryAllowed);
             }
 
             // 이미 대기 중인 유저 (중복 진입 거부)
@@ -91,22 +109,10 @@ public class RedisQueueRepository implements QueueRepository {
             return false;
         }
 
-        // FAST TRACK 판단 : 활성열 인원 조회
-        Long activeCount = countActiveTokens(token.getProductId());
-
-        log.info("[QUEUE:INFO] 현재 활성열 인원 개수 count={}", activeCount);
-        if (activeCount != null && activeCount < maxCapacity) {
-            // [Fast Track] 대기 없이 바로 활성 상태 진입
-            return registerFastTrack(token, dealEndTime, activeTtl, userIndexKey);
-        } else {
-            // 대기열 등록 (ZSet)
-            return registerWaitingQueue(token, userIndexKey);
-        }
+        enter(token, activeTtl, maxCapacity, immediateEntryAllowed, userIndexKey);
+        return true;
     }
 
-    /**
-     * USER_INDEX_KEY가 가리키는 토큰이 진짜 ZSet(대기열 or 활성열)에 있는지 확인
-     */
     private boolean isTokenAlive(UUID productId, String tokenValue) {
         String waitingKey = getWaitingKey(productId);
         String activeKey = getActiveKey(productId);
@@ -270,14 +276,14 @@ public class RedisQueueRepository implements QueueRepository {
         // TTL 계산 : (이벤트 종료 시간 - 현재 시간)
         long secondsUntilClose = Duration.between(LocalDateTime.now(), dealEndTime).getSeconds();
 
-        // 이미 시간이 지난 경우 (음수가 나오면 에러 나거나 바로 만료 처리)
-        if (secondsUntilClose < 0) {
-            secondsUntilClose = 0;
+        // 이미 끝난 타임딜이면 기록할 필요가 없다 (Redis는 TTL 0을 허용하지 않는다)
+        if (secondsUntilClose <= 0) {
+            return;
         }
 
         // TTL 설정: 타임딜 종료 시간에 맞춰 자동 만료
         redisTemplate.opsForValue().set(productStatusKey, status, Duration.ofSeconds(secondsUntilClose));
-        log.info("[QUEUE:SOLDOUT] 상품({}) 품절 상태로 변경", productId);
+        log.info("[QUEUE:SOLDOUT] 상품({}) 판매 상태 변경: {}", productId, status);
     }
 
     /**
@@ -294,6 +300,11 @@ public class RedisQueueRepository implements QueueRepository {
     /**
      * 본인 확인 (대기열 토큰 소유권 검증)
      */
+    @Override
+    public void clearSoldOut(UUID productId) {
+        redisTemplate.delete(getProductStatusKey(productId));
+    }
+
     @Override
     public boolean verifyTokenOwner(UUID productId, Long userId, String token) {
         // redis에 저장된 해당 유저 토큰 조회
@@ -316,48 +327,23 @@ public class RedisQueueRepository implements QueueRepository {
     /**
      * Fast Track: 즉시 활성열 등록 (ZSet 등록)
      */
-    private boolean registerFastTrack(QueueToken token, LocalDateTime dealEndTime, Integer activeTtl,
-        String userIndexKey) {
-        // ActiveKey(활성열 키) 생성
-        String activeKey = getActiveKey(token.getProductId());
+    /** 자리가 있고 먼저 기다리는 사람이 없으면 활성열로, 아니면 대기열로 넣는다. */
+    private void enter(QueueToken token, Integer activeTtl, Integer maxCapacity,
+        boolean immediateEntryAllowed, String userIndexKey) {
         try {
-            // 만료 시간(score) 계산: 현재시간 기준 + activeTtl
-            double expireAt = getExpireAt(activeTtl);
-
-            // active(활성열) ZSet에 저장 (Score = 만료시간)
-            redisTemplate.opsForZSet().add(
-                activeKey,
+            Long entered = redisTemplate.execute(
+                ENTER_SCRIPT,
+                List.of(getWaitingKey(token.getProductId()), getActiveKey(token.getProductId())),
                 token.getId().getValue().toString(),
-                expireAt
+                String.valueOf(System.currentTimeMillis()),
+                String.valueOf((long) getExpireAt(activeTtl)),
+                String.valueOf(maxCapacity),
+                immediateEntryAllowed ? "1" : "0"
             );
-            log.info("[QUEUE:REDIS] FAST TRACK 활성열 등록 성공: user={}, token={}", token.getUserId(), token.getId());
-            return true;
-        } catch (Exception e) {
-            // 롤백: 문제 발생 시 유저 인덱스 삭제 (재진입 허용)
-            // 보상 트랜잭션 : Set 저장 실패 시, 중복 방지 키(userIndexKey)와 activeKey도 삭제해줘야 유저가 다시 시도 가능
-            log.error("[QUEUE:REDIS:ERROR] FAST TRACK 활성열 진입 실패로 인한 롤백 수행: userId={}, tokenId={}", token.getUserId(), token.getId());
-            redisTemplate.delete(userIndexKey);
-            redisTemplate.opsForSet().remove(activeKey, token.getId().toString());
-            throw e;
-        }
-    }
-
-    /**
-     * 대기열 등록 (ZSet 등록)
-     */
-    private boolean registerWaitingQueue(QueueToken token, String userIndexKey) {
-        try {
-            double score = System.currentTimeMillis() * 1_000_000.0 + (System.nanoTime() % 1_000_000);
-            redisTemplate.opsForZSet().add(
-                getWaitingKey(token.getProductId()),
-                token.getId().getValue().toString(),
-                score
-            );
-            log.info("[QUEUE:REDIS] 대기열 진입 성공: user={}, score={}", token.getUserId(), score);
-            return true;
-        } catch (Exception e) {
-            // 보상 트랜잭션 : ZSet 저장 실패 시, 중복 방지 키(userIndexKey)도 삭제해줘야 유저가 다시 시도 가능
-            log.error("[QUEUE:REDIS:ERROR] 대기열 진입 실패로 인한 롤백 수행: userId={}, tokenId={}", token.getUserId(), token.getId());
+            log.info("[QUEUE:REDIS] {} 진입: user={}",
+                Objects.equals(entered, 1L) ? "활성열" : "대기열", token.getUserId());
+        } catch (RuntimeException e) {
+            // 중복 방지 키가 남아 있으면 다시 시도할 수 없으므로 지운다
             redisTemplate.delete(userIndexKey);
             throw e;
         }

@@ -56,7 +56,7 @@ public class OrderQueryAdapter implements OrderQueryPort {
 			    oi.unit_price,
 			    oi.discount_price,
 			    oi.subtotal,
-			    oi.product_snapshot->>'productName' AS product_name,
+			    COALESCE(oi.product_snapshot->>'productName', oi.product_snapshot->>'timeDealTitle') AS product_name,
 			    oi.product_snapshot->>'optionName'  AS option_name
 			FROM order_schema.p_order o
 			LEFT JOIN order_schema.p_order_item oi ON o.order_id = oi.order_id
@@ -141,7 +141,7 @@ public class OrderQueryAdapter implements OrderQueryPort {
                 o.final_amount,
                 o.ordered_at,
                 COUNT(oi.order_item_id)::int as item_count,
-                MIN(oi.product_snapshot->>'productName') as first_product_name
+                MIN(COALESCE(oi.product_snapshot->>'productName', oi.product_snapshot->>'timeDealTitle')) as first_product_name
             FROM order_schema.p_order o
             LEFT JOIN order_schema.p_order_item oi ON o.order_id = oi.order_id
             WHERE o.user_id = :userId

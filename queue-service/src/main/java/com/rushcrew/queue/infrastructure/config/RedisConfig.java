@@ -1,5 +1,7 @@
 package com.rushcrew.queue.infrastructure.config;
 
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.RedisPassword;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -22,9 +24,14 @@ public class RedisConfig {
     @Value("${spring.data.redis.port}")
     private int redisPort;
 
+    @Value("${spring.data.redis.password:}")
+    private String redisPassword;
+
     @Bean
     public RedisConnectionFactory redisConnectionFactory() {
-        return new LettuceConnectionFactory(redisHost, redisPort);
+        RedisStandaloneConfiguration config = new RedisStandaloneConfiguration(redisHost, redisPort);
+        config.setPassword(RedisPassword.of(redisPassword));
+        return new LettuceConnectionFactory(config);
     }
 
     @Bean
@@ -56,6 +63,7 @@ public class RedisConfig {
         // 로컬 개발 환경에서는 localhost 기준
         config.useSingleServer()
             .setAddress("redis://" + redisHost + ":" + redisPort)
+            .setPassword(redisPassword.isBlank() ? null : redisPassword)
             .setConnectionMinimumIdleSize(5) // 최소 유휴 연결 수
             .setConnectionPoolSize(20);      // 최대 연결 풀 크기
         return Redisson.create(config);

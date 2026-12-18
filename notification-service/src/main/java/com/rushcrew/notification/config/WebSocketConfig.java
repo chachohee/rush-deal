@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessageDeliveryException;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -48,7 +49,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     String token = extractToken(accessor.getFirstNativeHeader("Authorization"));
                     if (token == null) {
                         log.warn("[WS] CONNECT without Authorization header");
-                        return null;
+                        throw new MessageDeliveryException(message, "인증이 필요합니다.");
                     }
                     try {
                         Claims claims = jwtDecoder.parse(token);
@@ -57,8 +58,22 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                         log.info("[WS] CONNECT authenticated userId={}", userId);
                     } catch (Exception e) {
                         log.warn("[WS] CONNECT JWT 검증 실패: {}", e.getMessage());
-                        return null;
+                        throw new MessageDeliveryException(message, "유효하지 않은 토큰입니다.");
                     }
+                }
+                // 본인 알림(/user/queue/**)만 구독할 수 있다.
+                // 막지 않으면 "/queue/**" 처럼 구독해 다른 사람의 알림까지 받을 수 있다.
+                if (accessor != null && StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+                    String destination = accessor.getDestination();
+                    if (accessor.getUser() == null || destination == null
+                        || !destination.startsWith("/user/queue/")) {
+                        log.warn("[WS] 허용되지 않은 구독: {}", destination);
+                        throw new MessageDeliveryException(message, "구독할 수 없는 경로입니다.");
+                    }
+                }
+                // 서버가 알림을 보내기만 하는 연결이라 클라이언트의 SEND 는 받지 않는다
+                if (accessor != null && StompCommand.SEND.equals(accessor.getCommand())) {
+                    throw new MessageDeliveryException(message, "메시지를 보낼 수 없습니다.");
                 }
                 return message;
             }

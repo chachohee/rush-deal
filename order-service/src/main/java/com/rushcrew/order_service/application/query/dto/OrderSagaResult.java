@@ -10,6 +10,7 @@ import lombok.Builder;
 @Builder
 public record OrderSagaResult(
 	UUID sagaId,
+	Long userId,
 	SagaStatus status,
 	UUID orderId,
 	String errorMessage,

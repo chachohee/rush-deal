@@ -35,7 +35,7 @@ public class OptionController {
     @PreAuthorize("hasAnyRole('MASTER', 'SELLER')")
     public ResponseEntity<List<UUID>> createProductOptions(
         @PathVariable UUID productId,
-        @Valid @RequestBody List<CreateOptionRequest> requests,
+        @RequestBody List<@Valid CreateOptionRequest> requests,
         @AuthenticationPrincipal UserDetailsImpl principal
     ) {
         Long userId = principal.userId();

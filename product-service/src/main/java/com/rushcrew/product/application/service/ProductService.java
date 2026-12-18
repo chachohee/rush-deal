@@ -26,5 +26,11 @@ public interface ProductService {
 
     Page<ProductResult> getProducts(ProductFilter productFilter, Pageable pageable);
 
-    ProductDetailResult getProductDetail(UUID productId);
+    // 관리자용 전체 상품 목록 (비활성 상품 포함)
+    Page<ProductResult> getAllProductsForAdmin(Pageable pageable);
+
+    // 판매자 본인의 상품 목록 (비활성 상품 포함)
+    Page<ProductResult> getMyProducts(Long sellerId, Pageable pageable);
+
+    ProductDetailResult getProductDetail(UUID productId, Long userId, String role);
 }

@@ -175,6 +175,7 @@ public class OutboxEventScheduler {
 
 			// 재고 이벤트
 			case "STOCK_RESERVATION_REQUESTED" -> "stock.reservation.requested";
+			case "STOCK_CONFIRM_REQUESTED" -> "stock.confirm.requested";
 			case "STOCK_ROLLBACK_REQUESTED" -> "stock.restore.requested";
 
 			// 큐 이벤트

@@ -3,19 +3,16 @@ package com.rushcrew.order_service.application.command.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.order_service.application.command.dto.command.CancelOrderCommand;
 import com.rushcrew.order_service.application.command.dto.result.CancelOrderResult;
 import com.rushcrew.order_service.application.port.out.OrderCommandPort;
 import com.rushcrew.order_service.application.command.usecase.CancelOrderUseCase;
-import com.rushcrew.order_service.application.port.out.OutboxPort;
 import com.rushcrew.order_service.application.port.out.PointEventPort;
 import com.rushcrew.order_service.application.port.out.StockEventPort;
 import com.rushcrew.order_service.domain.enums.ReservationStatus;
@@ -35,23 +32,14 @@ public class CancelOrderService implements CancelOrderUseCase {
 	private final OrderCommandPort orderCommandPort;
 	private final StockEventPort stockEventPort;
 	private final PointEventPort pointEventPort;
-	private final OutboxPort outboxPort;
-	private final ObjectMapper objectMapper;
+	private final OrderEventRecorder orderEventRecorder;
 
 	@Override
 	@Transactional
 	public CancelOrderResult cancelOrder(CancelOrderCommand command) {
-		// log.info("주문 취소 처리 시작: orderId={}, userId={}", command.orderId(), command.userId());
-		StackTraceElement caller = Thread.currentThread().getStackTrace()[2];
-		log.info("=== 주문 취소 처리 시작 ===");
-		log.info("orderId={}, userId={}", command.orderId(), command.userId());
-		log.info("호출 위치: {}.{}({}:{})",
-			caller.getClassName(),
-			caller.getMethodName(),
-			caller.getFileName(),
-			caller.getLineNumber());
+		log.info("주문 취소 처리 시작: orderId={}, userId={}", command.orderId(), command.userId());
 
-		Order order = orderCommandPort.findById(command.orderId())
+		Order order = orderCommandPort.findByIdForUpdate(command.orderId())
 			.orElseThrow(() -> new BusinessException(OrderErrorCode.ORDER_NOT_FOUND));
 
 		if (!order.isOwnedBy(command.userId())) {
@@ -63,7 +51,7 @@ public class CancelOrderService implements CancelOrderUseCase {
 		}
 
 		// 주문 상태 변경 (PENDING → CANCELLED)
-		order.cancelBeforePayment("시스템에 의한 주문 취소");
+		order.cancelBeforePayment(command.cancelReason());
 
 		// ✅ RESERVED 상태인 예약들만 수집 (상태 변경 전)
 		List<OrderReservation> cancelledReservations = order.getReservations().stream()
@@ -79,62 +67,30 @@ public class CancelOrderService implements CancelOrderUseCase {
 		log.info("주문 취소 완료: orderId={}, cancelledReservations={}",
 			savedOrder.getOrderId(), cancelledReservations.size());
 
-		// 포인트 사용 취소 이벤트 발행
 		if (savedOrder.getPointUsed() != null && savedOrder.getPointUsed() > 0L) {
-			try {
-				pointEventPort.publishPointUseCancellRequested(
-					savedOrder.getUserId(),
-					savedOrder.getOrderId(),
-					savedOrder.getSagaId(),
-					savedOrder.getPointUsed(),
-					"주문 취소에 의한 포인트 사용 취소"
-				);
-				log.info("포인트 사용 취소 이벤트 발행 완료: orderId={}, pointUsed={}",
-					savedOrder.getOrderId(), savedOrder.getPointUsed());
-			} catch (Exception e) {
-				log.error("포인트 사용 취소 이벤트 발행 실패: orderId={}", savedOrder.getOrderId(), e);
-			}
+			pointEventPort.publishPointUseCancellRequested(
+				savedOrder.getUserId(),
+				savedOrder.getOrderId(),
+				savedOrder.getSagaId(),
+				savedOrder.getPointUsed(),
+				"주문 취소에 의한 포인트 사용 취소"
+			);
 		}
 
 		if (!cancelledReservations.isEmpty()) {
-			try {
-				Map<UUID, Long> stockReservations = cancelledReservations.stream()
-					.collect(Collectors.toMap(
-						OrderReservation::getTimeDealStockId,
-						OrderReservation::getQuantity
-					));
-
-				stockEventPort.publishStockReservationCancelledBatch(
-					savedOrder.getOrderId(),
-					savedOrder.getSagaId(),
-					stockReservations,
-					"주문 취소에 의한 재고 예약 해제"
-				);
-				log.info("재고 예약 취소 배치 이벤트 발행 완료: orderId={}, itemCount={}",
-					savedOrder.getOrderId(), stockReservations.size());
-			} catch (Exception e) {
-				log.error("재고 예약 취소 배치 이벤트 발행 실패: orderId={}", savedOrder.getOrderId(), e);
-			}
-		}
-
-		// outbox에 ORDER_CANCELLED 이벤트 저장
-		try {
-			Map<String, Object> eventPayload = new HashMap<>();
-			eventPayload.put("orderId", savedOrder.getOrderId());
-			eventPayload.put("userId", savedOrder.getUserId());
-			eventPayload.put("status", savedOrder.getStatus().name());
-			eventPayload.put("cancelledAt", savedOrder.getCancelledAt());
-			eventPayload.put("pointRefunded", savedOrder.getPointUsed());
-
-			outboxPort.createAndSave(
-				"ORDER",
+			stockEventPort.publishStockReservationCancelledBatch(
 				savedOrder.getOrderId(),
-				OutboxEventType.ORDER_CANCELLED,
-				objectMapper.writeValueAsString(eventPayload)
+				savedOrder.getSagaId(),
+				cancelledReservations.stream().collect(Collectors.toMap(
+					OrderReservation::getTimeDealStockId, OrderReservation::getQuantity, Long::sum)),
+				"주문 취소에 의한 재고 예약 해제"
 			);
-		} catch (Exception e) {
-			log.error("ORDER_CANCELLED 이벤트 저장 실패: orderId={}", savedOrder.getOrderId(), e);
 		}
+
+		Map<String, Object> details = new HashMap<>();
+		details.put("cancelledAt", savedOrder.getCancelledAt());
+		details.put("pointRefunded", savedOrder.getPointUsed());
+		orderEventRecorder.record(savedOrder, OutboxEventType.ORDER_CANCELLED, details);
 
 		log.info("주문 취소 처리 완료: orderId={}, pointRefunded={}",
 			savedOrder.getOrderId(), savedOrder.getPointUsed());

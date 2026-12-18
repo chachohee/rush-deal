@@ -5,6 +5,7 @@ import com.rushcrew.timedeal.application.result.StockResult;
 import com.rushcrew.timedeal.domain.entity.StockLog;
 import com.rushcrew.timedeal.domain.entity.TimeDealStock;
 import com.rushcrew.timedeal.domain.repository.StockRepository;
+import com.rushcrew.timedeal.domain.vo.EventType;
 import com.rushcrew.timedeal.domain.vo.TimeDealStockStatus;
 
 import java.util.List;
@@ -40,7 +41,7 @@ public class StockRepositoryAdapter implements StockRepository {
     }
 
     @Override
-    public StockResult findStockResultById(UUID stockId) {
+    public Optional<StockResult> findStockResultById(UUID stockId) {
         return stockJpaRepository.findStockResultById(stockId);
     }
 
@@ -56,14 +57,14 @@ public class StockRepositoryAdapter implements StockRepository {
 
     @Override
     public Page<StockLogResult> findLogByIdAndFilter(
-        UUID stockId, String eventType, Pageable pageable
+        UUID stockId, EventType eventType, Pageable pageable
     ) {
         return stockJpaRepository.findLogByIdAndFilter(stockId, eventType, pageable);
     }
 
     @Override
-    public Optional<TimeDealStock> findStockForReservation(UUID stockId) {
-        return stockJpaRepository.findStockForReservation(stockId);
+    public List<TimeDealStock> findByTimeDealId(UUID timeDealId) {
+        return stockJpaRepository.findByTimeDealIdAndDeletedAtIsNull(timeDealId);
     }
 
 	@Override

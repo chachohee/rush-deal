@@ -1,5 +1,9 @@
 package com.rushcrew.product;
 
+import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import com.rushcrew.product.application.service.OptionService;
+import com.rushcrew.common.exception.BusinessException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -26,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class ProductLifecycleIntegrationTest extends IntegrationTestBase {
 
     @Autowired ProductService productService;
+    @Autowired OptionService optionService;
     @Autowired ProductInternalService internalService;
     @Autowired ProductRepository productRepository;
     @Autowired ProductJpaRepository productJpaRepository;
@@ -101,7 +106,7 @@ class ProductLifecycleIntegrationTest extends IntegrationTestBase {
     void getProductDetail_returnsWithOptions() {
         CreateProductResult created = createSampleProduct(1L);
 
-        ProductDetailResult detail = productService.getProductDetail(created.productId());
+        ProductDetailResult detail = productService.getProductDetail(created.productId(), null, null);
 
         assertThat(detail.productName()).isEqualTo("에어포스 1");
         assertThat(detail.companyName()).isEqualTo("나이키 코리아");
@@ -133,5 +138,48 @@ class ProductLifecycleIntegrationTest extends IntegrationTestBase {
         Product after = productRepository.findById(created.productId()).orElseThrow();
         assertThat(after.getProductInfo().getName()).isEqualTo("리뉴얼 에어포스");
         assertThat(after.getPrice().getAmount()).isEqualTo(110000L);
+    }
+
+    @Test
+    @DisplayName("비활성 상품은 등록한 판매자만 상세를 볼 수 있고, 본인 목록에는 그대로 나온다")
+    void inactiveProduct_visibleOnlyToOwner() {
+        CreateProductResult created = createSampleProduct(1L);
+        productService.disableProduct(1L, "SELLER", created.productId());
+
+        assertThat(productService.getProductDetail(created.productId(), 1L, "SELLER").isActive())
+            .isFalse();
+        assertThatThrownBy(() ->
+            productService.getProductDetail(created.productId(), 2L, "SELLER"))
+            .isInstanceOf(BusinessException.class);
+        assertThat(productService.getMyProducts(1L, PageRequest.of(0, 10)).getTotalElements())
+            .isEqualTo(1);
+        assertThat(productService.getAllProductsForAdmin(PageRequest.of(0, 10)).getContent())
+            .singleElement().satisfies(p -> {
+                assertThat(p.isActive()).isFalse();
+                assertThat(p.category()).isEqualTo(Category.SHOES);
+            });
+        assertThat(productService.getMyProducts(2L, PageRequest.of(0, 10)).getTotalElements())
+            .isZero();
+    }
+
+    @Test
+    @DisplayName("삭제한 옵션은 상세와 타임딜용 옵션 목록에서 빠지고, 다른 상품의 옵션은 지울 수 없다")
+    void deletedOption_isHidden_andForeignOptionIsRejected() {
+        CreateProductResult mine = createSampleProduct(1L);
+        CreateProductResult others = createSampleProduct(2L);
+        UUID myOption = productService.getProductDetail(mine.productId(), null, null)
+            .productOptionsResult().getFirst().optionId();
+        UUID othersOption = productService.getProductDetail(others.productId(), null, null)
+            .productOptionsResult().getFirst().optionId();
+
+        optionService.deleteProductOption(1L, "SELLER", mine.productId(), myOption);
+
+        assertThat(productService.getProductDetail(mine.productId(), null, null)
+            .productOptionsResult()).hasSize(1);
+        assertThat(internalService.getProductItemIds(mine.productId()).optionIds())
+            .doesNotContain(myOption);
+        assertThatThrownBy(() ->
+            optionService.deleteProductOption(1L, "SELLER", mine.productId(), othersOption))
+            .isInstanceOf(BusinessException.class);
     }
 }

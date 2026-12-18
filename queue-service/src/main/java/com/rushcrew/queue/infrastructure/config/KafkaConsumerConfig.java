@@ -114,10 +114,19 @@ public class KafkaConsumerConfig {
      * 1. 재시도(Retry): 1초 간격으로 최대 3회 재시도 (FixedBackOff)
      * 2. 복구 전략 - DLQ 이동: 3회 실패 시 '토픽명.DLT'로 메시지 이동 (Dead Letter Topic)
      */
+    /** 받은 메시지는 이미 JSON 문자열이라 그대로 보낸다. JsonSerializer를 쓰면 따옴표가 한 번 더 붙는다. */
+    private KafkaTemplate<String, String> dltKafkaTemplate() {
+        Map<String, Object> props = new HashMap<>();
+        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaServer);
+        props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        return new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(props));
+    }
+
     @Bean
     public CommonErrorHandler errorHandler() {
         // DLT 발행자: 실패한 메시지를 '원본토픽명.DLT'로 자동 발행
-        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate(),
+        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(dltKafkaTemplate(),
             (record, ex) -> {
                 log.error("[QUEUE:Kafka:DLQ] 3회 재시도 실패, DLQ로 이동합니다. TOPIC: {}, Value: {}",
                     record.topic(), record.value());

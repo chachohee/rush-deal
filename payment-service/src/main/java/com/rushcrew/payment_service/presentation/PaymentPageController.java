@@ -29,7 +29,7 @@ public class PaymentPageController {
             Model model
     ) {
         OrderResponse order = orderClient.getOrder(orderId).data();
-        BigDecimal amount = order.totalAmount();
+        BigDecimal amount = order.finalAmount();
 
         model.addAttribute("orderId", orderId);
         model.addAttribute("amount", amount);

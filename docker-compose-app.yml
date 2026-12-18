@@ -109,23 +109,6 @@ services:
     networks:
       - rushdeal-network
 
-  rushdeal_gateway_redis:
-    image: redis:7-alpine
-    container_name: rushdeal_gateway_redis
-    restart: unless-stopped
-    ports:
-      - "6384:6379"
-    volumes:
-      - rushdeal_gateway_redis_data:/data
-    command: redis-server --save 60 1 --loglevel warning --maxmemory 256mb --maxmemory-policy allkeys-lru
-    healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    networks:
-      - rushdeal-network
-
   zookeeper:
     image: confluentinc/cp-zookeeper:7.5.0
     container_name: rushdeal_zookeeper
@@ -205,7 +188,9 @@ services:
       - rushdeal-network
 
   minio:
-    image: minio/minio:latest
+    # minio/minio 이미지는 더 이상 받을 수 없어 Chainguard 가 배포하는 MinIO 를 쓴다 (mc 포함)
+    image: cgr.dev/chainguard/minio:latest
+    user: "0"
     container_name: rushdeal_minio
     command: server /data --console-address ":9001"
     environment:
@@ -217,7 +202,7 @@ services:
     volumes:
       - rushdeal_minio_data:/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD-SHELL", "mc alias set health http://localhost:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD && mc ready health"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -226,7 +211,7 @@ services:
       - rushdeal-network
 
   minio-init:
-    image: minio/mc:latest
+    image: cgr.dev/chainguard/minio:latest
     container_name: rushdeal_minio_init
     depends_on:
       minio:
@@ -277,7 +262,8 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
       SERVER_PORT: 8080
-      REDIS_HOST: rushdeal_gateway_redis
+      # auth-service 가 쓰는 로그아웃 블랙리스트를 같은 Redis 에서 읽는다
+      REDIS_HOST: ${AUTH_REDIS_HOST:-rushdeal_auth_redis}
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
@@ -292,7 +278,7 @@ services:
     depends_on:
       discovery-service:
         condition: service_healthy
-      rushdeal_gateway_redis:
+      rushdeal_auth_redis:
         condition: service_healthy
       zipkin:
         condition: service_healthy
@@ -460,6 +446,7 @@ services:
       DB_URL: ${DB_URL}
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:29092}
       EUREKA_ENABLED: ${EUREKA_ENABLED:-true}
       EUREKA_URL: http://discovery-service:8761/eureka/
       JPA_DDL_AUTO: ${JPA_DDL_AUTO:-validate}
@@ -482,6 +469,8 @@ services:
     depends_on:
       rushdeal_postgres:
         condition: service_healthy
+      kafka:
+        condition: service_started
       zipkin:
         condition: service_healthy
       discovery-service:
@@ -762,7 +751,6 @@ services:
 
 volumes:
   rushdeal_pg_data:
-  rushdeal_gateway_redis_data:
   rushdeal_auth_redis_data:
   rushdeal_user_redis_data:
   rushdeal_queue_redis_data:

@@ -9,7 +9,9 @@ public record ProductResponse(
     String productName,
     String description,
     Long price,
-    String imageUrl
+    String imageUrl,
+    String category,
+    Boolean isActive
 ) {
 
     public static ProductResponse from(ProductResult result) {
@@ -19,7 +21,9 @@ public record ProductResponse(
             result.productName(),
             result.description(),
             result.price(),
-            result.imageUrl()
+            result.imageUrl(),
+            result.category().name(),
+            result.isActive()
         );
     }
 }

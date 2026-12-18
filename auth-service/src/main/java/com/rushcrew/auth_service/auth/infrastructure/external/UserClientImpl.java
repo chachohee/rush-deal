@@ -65,6 +65,8 @@ public class UserClientImpl implements UserClient {
             | FeignException.NotFound e
         ) {
             throw new BusinessException(AuthErrorCode.INVALID_CREDENTIALS);
+        } catch (FeignException.Forbidden e) {
+            throw new BusinessException(AuthErrorCode.ACCOUNT_DISABLED);
         } catch (FeignException e) {
             log.warn("User service error during verifyPassword: status={}, message={}", e.status(), e.getMessage());
             throw e;
@@ -80,6 +82,8 @@ public class UserClientImpl implements UserClient {
             return response.toResult();
         } catch (FeignException.NotFound e) {
             throw new BusinessException(AuthErrorCode.USER_NOT_FOUND);
+        } catch (FeignException.Forbidden e) {
+            throw new BusinessException(AuthErrorCode.ACCOUNT_DISABLED);
         } catch (FeignException e) {
             log.warn(
                 "User service error during getUserById: status={}, message={}",

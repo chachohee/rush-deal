@@ -12,19 +12,19 @@ public interface PointHistoryQueryRepository {
 	// 사용자의 가장 최신 포인트 이력(적립/사용/취소 포함)을 조회
 	Optional<PointHistory> findLatestByUserId(Long userId);
 
-	// 해당 주문에 대해 이미 확정 적립 이력이 존재하는지 확인
-	boolean existsEarnedHistoryForOrderId(String orderId);
+	// 해당 주문에 대해 적립 이력(대기 포함)이 존재하는지 확인
+	boolean existsEarnHistoryForOrderId(String orderId);
 
-	boolean existsBySagaId(String sagaId);
 
 	// 해당 주문에 대해 어떤 포인트 이력이라도 존재하는지 확인
 	boolean existsHistoryByOrderId(String orderId);
 
-	// 해당 주문과 관련된 모든 포인트 이력을 생성 시각 기준 오름차순으로 조회
-	List<PointHistory> findAllByOrderId(String orderId);
 
 	// 배치 처리용: 특정 시점 이전의 미확정 포인트 이력을 타입/유저 기준으로 조회
-	List<PointHistory> findPendingHistories(PointType type, LocalDateTime threshold, int limit);
+	List<PointHistory> findPendingHistories(Long userId, PointType type, LocalDateTime threshold);
+
+	// 배치 처리용: 특정 시점 이전의 미확정 이력이 있는 유저 목록
+	List<Long> findUserIdsWithPending(PointType type, LocalDateTime threshold, int limit);
 
 	// 배치 처리용: 전달받은 이력 ID들을 한 번에 업데이트
 	void bulkUpdateToConfirmed(List<UUID> ids, LocalDateTime confirmTime);

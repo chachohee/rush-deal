@@ -50,7 +50,7 @@ public class ShippingAddressService {
     @Transactional
     public ShippingAddressResult updateAddress(UpdateShippingAddressCommand command) {
         ShippingAddress address = shippingAddressRepository.findById(command.addressId())
-            .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+            .orElseThrow(() -> new BusinessException(UserErrorCode.ADDRESS_NOT_FOUND));
 
         if (!address.getUserId().equals(command.userId())) {
             throw new BusinessException(UserErrorCode.ACCESS_DENIED);
@@ -71,7 +71,7 @@ public class ShippingAddressService {
     @Transactional
     public void setDefault(Long userId, Long addressId) {
         ShippingAddress address = shippingAddressRepository.findById(addressId)
-            .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+            .orElseThrow(() -> new BusinessException(UserErrorCode.ADDRESS_NOT_FOUND));
 
         if (!address.getUserId().equals(userId)) {
             throw new BusinessException(UserErrorCode.ACCESS_DENIED);
@@ -85,12 +85,23 @@ public class ShippingAddressService {
     @Transactional
     public void deleteAddress(Long userId, Long addressId) {
         ShippingAddress address = shippingAddressRepository.findById(addressId)
-            .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+            .orElseThrow(() -> new BusinessException(UserErrorCode.ADDRESS_NOT_FOUND));
 
         if (!address.getUserId().equals(userId)) {
             throw new BusinessException(UserErrorCode.ACCESS_DENIED);
         }
 
         shippingAddressRepository.delete(address);
+
+        // 기본 배송지를 지우면 남은 배송지 중 하나를 기본으로 삼는다
+        if (address.isDefault()) {
+            shippingAddressRepository.findAllByUserId(userId).stream()
+                .filter(remaining -> !remaining.getAddressId().equals(addressId))
+                .findFirst()
+                .ifPresent(remaining -> {
+                    remaining.setAsDefault();
+                    shippingAddressRepository.save(remaining);
+                });
+        }
     }
 }

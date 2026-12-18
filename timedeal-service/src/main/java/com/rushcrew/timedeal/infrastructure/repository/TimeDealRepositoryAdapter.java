@@ -6,6 +6,8 @@ import com.rushcrew.timedeal.domain.entity.TimeDeal;
 import com.rushcrew.timedeal.domain.entity.TimeDealProduct;
 import com.rushcrew.timedeal.domain.repository.TimeDealRepository;
 import com.rushcrew.timedeal.domain.vo.TimeDealStatus;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,6 +52,33 @@ public class TimeDealRepositoryAdapter implements TimeDealRepository {
     @Override
     public Optional<TimeDealProduct> findProductByProductId(UUID productId) {
         return timeDealJpaRepository.findProductByProductId(productId);
+    }
+
+    @Override
+    public Page<TimeDealResult> findAllBySellerId(
+        Long sellerId, TimeDealStatus status, Pageable pageable
+    ) {
+        return timeDealJpaRepository.findAllBySellerId(sellerId, status, pageable);
+    }
+
+    @Override
+    public void lockByIds(Collection<UUID> timeDealIds) {
+        timeDealJpaRepository.lockByIds(timeDealIds);
+    }
+
+    @Override
+    public void lockByStockIds(Collection<UUID> stockIds) {
+        timeDealJpaRepository.lockByStockIds(stockIds);
+    }
+
+    @Override
+    public List<UUID> findIdsToStart(Instant now) {
+        return timeDealJpaRepository.findIdsToStart(now);
+    }
+
+    @Override
+    public List<UUID> findIdsToEnd(Instant now) {
+        return timeDealJpaRepository.findIdsToEnd(now);
     }
 
     @Override

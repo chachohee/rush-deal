@@ -10,6 +10,7 @@ import com.rushcrew.timedeal.domain.vo.Period;
 import com.rushcrew.timedeal.domain.vo.Price;
 import com.rushcrew.timedeal.domain.vo.ProductItemIds;
 import com.rushcrew.timedeal.domain.vo.TimeDealInfo;
+import com.rushcrew.timedeal.domain.vo.TimeDealProductStatus;
 import com.rushcrew.timedeal.domain.vo.TimeDealStatus;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.AttributeOverride;
@@ -107,6 +108,26 @@ public class TimeDeal extends BaseEntity {
 
     public void updateStatus(TimeDealStatus timeDealStatus) {
         this.status = timeDealStatus;
+    }
+
+    /**
+     * 모든 옵션이 품절이면 SOLD_OUT, 다시 살 수 있는 옵션이 생기면 IN_PROGRESS로 맞춘다.
+     *
+     * @return 상태가 바뀌었으면 true
+     */
+    public boolean syncSaleStatus() {
+        boolean allSoldOut = this.timeDealProducts.stream()
+            .allMatch(product -> product.getStatus() == TimeDealProductStatus.OUT_OF_STOCK);
+
+        if (this.status == TimeDealStatus.IN_PROGRESS && allSoldOut) {
+            this.status = TimeDealStatus.SOLD_OUT;
+            return true;
+        }
+        if (this.status == TimeDealStatus.SOLD_OUT && !allSoldOut) {
+            this.status = TimeDealStatus.IN_PROGRESS;
+            return true;
+        }
+        return false;
     }
 
     public void updateImageUrl(String imageUrl) {

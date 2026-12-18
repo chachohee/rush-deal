@@ -15,7 +15,8 @@ public enum UserErrorCode implements ErrorCode {
     INVALID_USER_ROLE(HttpStatus.BAD_REQUEST, "USER-005", "유효하지 않은 권한입니다."),
     INVALID_USER_INFO(HttpStatus.BAD_REQUEST, "USER-006", "유효하지 않은 사용자 정보입니다."),
     BLOCKED_USER(HttpStatus.FORBIDDEN, "USER-007", "정지된 계정입니다."),
-    DELETED_USER(HttpStatus.FORBIDDEN, "USER-008", "삭제된 계정입니다.");
+    DELETED_USER(HttpStatus.FORBIDDEN, "USER-008", "삭제된 계정입니다."),
+    ADDRESS_NOT_FOUND(HttpStatus.NOT_FOUND, "USER-009", "배송지를 찾을 수 없습니다.");
 
     private final HttpStatus httpStatus;
     private final String name;

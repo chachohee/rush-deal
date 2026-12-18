@@ -19,7 +19,9 @@ public enum AuthErrorCode implements ErrorCode {
     INVALID_TOKEN_EXPIRY(HttpStatus.BAD_REQUEST, "AUTH-007", "유효하지 않은 토큰 만료 시간입니다."),
     INVALID_USER_ID(HttpStatus.BAD_REQUEST, "AUTH-008", "유효하지 않은 사용자 ID 입니다."),
     INVALID_TOKEN_ID(HttpStatus.BAD_REQUEST, "AUTH-009", "유효하지 않은 토큰 ID 입니다."),
-    USER_SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AUTH-010", "사용자 서비스를 일시적으로 사용할 수 없습니다.");
+    USER_SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AUTH-010", "사용자 서비스를 일시적으로 사용할 수 없습니다."),
+    ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "AUTH-011", "정지되었거나 삭제된 계정입니다."),
+    SIGNUP_ROLE_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "AUTH-012", "일반 회원 또는 판매자로만 가입할 수 있습니다.");
 
     private final HttpStatus httpStatus;
     private final String name;

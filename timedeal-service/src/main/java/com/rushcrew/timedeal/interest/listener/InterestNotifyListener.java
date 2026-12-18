@@ -57,10 +57,12 @@ public class InterestNotifyListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public void onStockSoldOut(StockSoldOutEvent event) {
-        TimeDeal td = timeDealRepository.findProductByProductId(event.productId())
-            .map(p -> p.getTimeDeal()).orElse(null);
+        if (!StockSoldOutEvent.SOLD_OUT.equals(event.status())) {
+            return; // 다시 살 수 있게 된 경우에는 알림을 보내지 않는다
+        }
+        TimeDeal td = timeDealRepository.findById(event.timeDealId()).orElse(null);
         if (td == null) {
-            log.warn("[Interest] 매진 알림 — 타임딜 매핑 못 찾음 productId={}", event.productId());
+            log.warn("[Interest] 매진 알림 — 타임딜을 찾지 못함 timeDealId={}", event.timeDealId());
             return;
         }
         List<Long> userIds = interestedDealService.findUserIdsByTimeDealId(td.getId());

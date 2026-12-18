@@ -1,5 +1,6 @@
 package com.rushcrew.queue.domain.entity;
 
+import java.time.LocalDateTime;
 import com.rushcrew.common.entity.BaseEntity;
 import com.rushcrew.queue.domain.enums.QueuePolicyStatus;
 import com.rushcrew.queue.domain.vo.TimePeriod;
@@ -75,5 +76,8 @@ public class QueuePolicy extends BaseEntity {
          this.trafficSetting = trafficSetting;
     }
 
-
+    /** 지금 활성열로 들여보내도 되는지. 시작 전이거나 일시 중지 상태면 대기열에서 기다린다. */
+    public boolean isActivationAllowed(LocalDateTime now) {
+        return this.status == QueuePolicyStatus.RUNNING && !now.isBefore(this.timePeriod.getStartTime());
+    }
 }

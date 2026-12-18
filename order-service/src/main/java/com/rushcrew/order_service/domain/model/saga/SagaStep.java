@@ -47,6 +47,11 @@ public class SagaStep {
 			.build();
 	}
 
+	public void complete() {
+		this.status = SagaStatus.COMPLETED;
+		this.executedAt = Instant.now();
+	}
+
 	public void markAsCompensated() {
 		this.status = SagaStatus.COMPENSATED;
 		this.compensatedAt = Instant.now();

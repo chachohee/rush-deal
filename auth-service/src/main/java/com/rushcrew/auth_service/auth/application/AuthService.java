@@ -12,6 +12,9 @@ import com.rushcrew.auth_service.auth.application.result.TokenPairResult;
 import com.rushcrew.auth_service.auth.application.result.UserCreateResult;
 import com.rushcrew.auth_service.auth.application.result.UserInfoResult;
 import com.rushcrew.auth_service.auth.application.result.VerifyPasswordResult;
+import com.rushcrew.auth_service.auth.domain.exception.AuthErrorCode;
+import com.rushcrew.common.exception.BusinessException;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,11 +24,18 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AuthService {
 
+    private static final Set<String> SIGNUP_ROLES = Set.of("USER", "SELLER");
+
     private final UserClient userClient;
     private final TokenService tokenService;
 
     @Transactional
     public SignUpResult signUp(SignUpCommand command) {
+        // 관리자 계정은 공개 회원가입으로 만들 수 없다
+        if (!SIGNUP_ROLES.contains(command.role().trim().toUpperCase())) {
+            throw new BusinessException(AuthErrorCode.SIGNUP_ROLE_NOT_ALLOWED);
+        }
+
         UserCreateResult result = userClient.createUser(command);
 
         TokenPairResult tokens = tokenService.issueTokenPair(

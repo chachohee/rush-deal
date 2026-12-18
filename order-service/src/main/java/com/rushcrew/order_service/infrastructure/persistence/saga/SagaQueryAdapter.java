@@ -27,6 +27,7 @@ public class SagaQueryAdapter implements SagaQueryPort {
 	private OrderSagaResult toResult(SagaInstance saga) {
 		return OrderSagaResult.builder()
 			.sagaId(saga.getSagaId())
+			.userId(saga.getUserId())
 			.status(saga.getStatus())
 			.orderId(saga.getOrderId())
 			.errorMessage(saga.getErrorMessage())

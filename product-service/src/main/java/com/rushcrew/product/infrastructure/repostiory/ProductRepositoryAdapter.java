@@ -53,4 +53,14 @@ public class ProductRepositoryAdapter implements ProductRepository {
     public Optional<Product> findById(UUID productId) {
         return jpaProductRepository.findById(productId);
     }
+
+    @Override
+    public Page<Product> findAllNotDeleted(Pageable pageable) {
+        return jpaProductRepository.findAllByDeletedAtIsNull(pageable);
+    }
+
+    @Override
+    public Page<Product> findBySellerId(Long sellerId, Pageable pageable) {
+        return jpaProductRepository.findBySellerId_IdAndDeletedAtIsNull(sellerId, pageable);
+    }
 }

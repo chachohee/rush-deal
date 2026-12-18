@@ -22,11 +22,13 @@ public class ProductInternalServiceImpl implements ProductInternalService {
 
     @Override
     public ProductInfoResponse getProductItemIds(UUID productId) {
-        Product product = productRepository.findById(productId)
+        Product product = productRepository.findByIdAndDeletedAtIsNull(productId)
             .orElseThrow(() -> new BusinessException(ProductErrorCode.NOT_FOUND_PRODUCT));
 
         List<UUID> optionIds = new ArrayList<>();
-        product.getOptions().forEach(option -> optionIds.add(option.getId()));
+        product.getOptions().stream()
+            .filter(option -> !option.isDeleted())
+            .forEach(option -> optionIds.add(option.getId()));
         return ProductInfoResponse.of(
             product.getId(), optionIds,
             product.getSellerId().getId(), product.getPrice().getAmount(),

@@ -23,7 +23,7 @@ public class ProductPolicy {
      */
     public Product findAndValidateProduct(UUID productId) {
         return productRepository.findByIdAndDeletedAtIsNull(productId)
-            .orElseThrow(() -> new BusinessException(ProductErrorCode.NOT_FOUND_OPTION));
+            .orElseThrow(() -> new BusinessException(ProductErrorCode.NOT_FOUND_PRODUCT));
     }
 
     /**

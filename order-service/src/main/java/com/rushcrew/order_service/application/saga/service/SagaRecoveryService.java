@@ -1,133 +1,44 @@
 package com.rushcrew.order_service.application.saga.service;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import com.rushcrew.order_service.application.saga.dto.OrderCreationSagaData;
-import com.rushcrew.order_service.application.saga.dto.SagaContext;
-import com.rushcrew.order_service.application.saga.step.RequestStockReservationStep;
-import com.rushcrew.order_service.application.saga.step.UsePointStep;
-import com.rushcrew.order_service.domain.enums.SagaStatus;
-import com.rushcrew.order_service.domain.enums.SagaStepName;
-import com.rushcrew.order_service.domain.model.saga.SagaInstance;
-import com.rushcrew.order_service.domain.model.saga.SagaStep;
+import com.rushcrew.order_service.application.port.out.MetricsPort;
+import com.rushcrew.order_service.application.port.out.SagaInstancePort;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Saga 보상 트랜잭션 서비스
- */
+/** 오래 멈춰 있는 주문 생성 Saga를 찾아 되돌린다. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SagaRecoveryService {
 
-	private final UsePointStep usePointStep;
-	private final RequestStockReservationStep requestStockReservationStep;
+	private static final int BATCH_SIZE = 100;
 
-	@Transactional
-	public void compensateSaga(SagaInstance sagaInstance) {
-		log.info("Saga 보상 시작: sagaId={}, type={}",
-			sagaInstance.getSagaId(), sagaInstance.getSagaType());
+	private final SagaInstancePort sagaInstancePort;
+	private final SagaStateService sagaStateService;
+	private final MetricsPort metricsPort;
 
-		if (!"ORDER_CREATION".equals(sagaInstance.getSagaType())) {
-			log.warn("지원하지 않는 Saga 타입: {}", sagaInstance.getSagaType());
-			return;
-		}
+	public void recoverTimedOutSagas(Duration timeout) {
+		List<UUID> sagaIds = sagaInstancePort.findRunningSagaIdsCreatedBefore(
+			Instant.now().minus(timeout), BATCH_SIZE);
 
-		// 완료된 Step들을 역순으로 정렬
-		List<SagaStep> completedSteps = sagaInstance.getSteps().stream()
-			.filter(step -> step.getStatus() == SagaStatus.COMPLETED)
-			.sorted((a, b) -> b.getExecutedAt().compareTo(a.getExecutedAt()))
-			.toList();
-
-		if (completedSteps.isEmpty()) {
-			log.info("보상할 완료된 Step이 없음: sagaId={}", sagaInstance.getSagaId());
-			sagaInstance.fail("Saga timeout - no completed steps");
-			return;
-		}
-
-		SagaContext context = SagaContext.builder()
-			.sagaId(sagaInstance.getSagaId())
-			.userId(sagaInstance.getUserId())
-			.build();
-
-		// SagaData 복원
-		OrderCreationSagaData data = sagaInstance.restoreData();
-
-		if (data == null) {
-			log.error("SagaData 복원 실패: sagaId={}", sagaInstance.getSagaId());
-			sagaInstance.fail("Saga timeout - data restoration failed");
-			return;
-		}
-
-		// 역순으로 보상 실행
-		int successCount = 0;
-		int failCount = 0;
-
-		for (SagaStep step : completedSteps) {
+		for (UUID sagaId : sagaIds) {
 			try {
-				compensateStep(step.getStepName(), context, data, sagaInstance);
-				step.markAsCompensated();
-				successCount++;
-				log.info("Step 보상 완료: sagaId={}, step={}",
-					sagaInstance.getSagaId(), step.getStepName());
+				if (sagaStateService.failAndCompensate(sagaId, "Saga 시간 초과")) {
+					metricsPort.recordSagaTimeout();
+				}
 			} catch (Exception e) {
-				log.error("Step 보상 실패: sagaId={}, step={}",
-					sagaInstance.getSagaId(), step.getStepName(), e);
-				step.markAsFailed(e.getMessage());
-				failCount++;
+				// RUNNING으로 남겨 다음 주기에 다시 시도한다.
+				log.error("[Saga-{}] 시간 초과 복구 실패", sagaId, e);
+				metricsPort.recordSagaRecoveryFailure();
 			}
-		}
-
-		sagaInstance.fail(String.format(
-			"Saga timeout - compensation finished (success=%d, fail=%d)",
-			successCount, failCount
-		));
-
-		log.info("Saga 보상 완료: sagaId={}, success={}, fail={}",
-			sagaInstance.getSagaId(), successCount, failCount);
-	}
-
-	/**
-	 * Step별 보상 로직 실행
-	 */
-	private void compensateStep(
-		String stepName,
-		SagaContext context,
-		OrderCreationSagaData data,
-		SagaInstance sagaInstance
-	) {
-		log.info("Step 보상 실행: sagaId={}, step={}", context.getSagaId(), stepName);
-
-		switch (stepName) {
-			case "USE_POINT":
-				usePointStep.compensate(context, data);
-				sagaInstance.addStep(SagaStepName.USE_POINT_COMPENSATE, SagaStatus.COMPLETED);
-				break;
-
-			case "REQUEST_STOCK_RESERVATION":
-				log.info("[Saga-{}] 재고 예약 취소 실행", context.getSagaId());
-				requestStockReservationStep.compensate(context, data);
-				sagaInstance.addStep(
-					SagaStepName.REQUEST_STOCK_RESERVATION_COMPENSATE,
-					SagaStatus.COMPLETED
-				);
-				break;
-
-			case "VALIDATE_STOCK":
-				log.info("[Saga-{}] 보상 불필요한 Step: VALIDATE_STOCK", context.getSagaId());
-				break;
-
-			case "CREATE_ORDER":
-				log.info("[Saga-{}] 보상 불필요한 Step: {}", context.getSagaId(), stepName);
-				break;
-
-			default:
-				log.warn("[Saga-{}] 알 수 없는 Step: {}", context.getSagaId(), stepName);
 		}
 	}
 }

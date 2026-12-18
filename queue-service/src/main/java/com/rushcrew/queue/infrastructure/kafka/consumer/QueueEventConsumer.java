@@ -1,13 +1,10 @@
 package com.rushcrew.queue.infrastructure.kafka.consumer;
 
-import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.queue.application.port.in.QueuePort;
 import com.rushcrew.queue.application.port.in.SoldOutEvent;
 import com.rushcrew.queue.application.port.in.TokenRemoveEvent;
 import com.rushcrew.queue.application.service.QueuePolicyService;
 import com.rushcrew.queue.application.service.QueueService;
-import com.rushcrew.queue.common.QueueErrorCode;
-import com.rushcrew.queue.domain.entity.QueuePolicy;
 import com.rushcrew.queue.domain.repository.QueuePolicyRepository;
 import com.rushcrew.queue.infrastructure.repository.RedisQueueRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -61,11 +58,11 @@ public class QueueEventConsumer {
     public void handleSoldOutEvent(SoldOutEvent event, Acknowledgment ack) {
         log.info("[QUEUE:Kafka:Consume] 상품 재고품절 이벤트 수신: - ProductId: {}", event.productId());
 
-        QueuePolicy queuePolicy = queuePolicyRepository.findByProductId(event.productId())
-            .orElseThrow(() -> new BusinessException(QueueErrorCode.NO_TIMEDEAL_PRODUCT));
-
-        // Redis에 품절 정보 기록
-        redisQueueRepository.setSoldOut(event.productId(), event.status(), queuePolicy.getTimePeriod().getEndTime());
+        queuePolicyRepository.findByProductId(event.productId()).ifPresentOrElse(
+            policy -> redisQueueRepository.setSoldOut(
+                event.productId(), event.status(), policy.getTimePeriod().getEndTime()),
+            () -> log.warn("[QUEUE:Kafka] 대기열 정책이 없는 상품이라 품절 정보를 기록하지 않습니다: {}", event.productId())
+        );
 
         // 수동 커밋 실행 - KafkaConsumerConfig에 AckMode.MANUAL_IMMEDIATE가 설정되어 있으므로 필수
         ack.acknowledge();
@@ -84,6 +81,8 @@ public class QueueEventConsumer {
             event.timeDealId(), event.productId());
 
         queuePolicyService.deactivateByProductId(event.productId());
+        // 같은 상품으로 다음 타임딜을 열 때 이전 품절 표시가 남지 않게 한다
+        redisQueueRepository.clearSoldOut(event.productId());
 
         ack.acknowledge();
         log.info("[QUEUE:Kafka:Success] 대기열 정책 삭제 완료 - ProductId: {}", event.productId());

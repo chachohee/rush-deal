@@ -13,6 +13,9 @@ import com.rushcrew.order_service.infrastructure.client.timedeal.TimeDealStockFe
 import com.rushcrew.order_service.infrastructure.client.timedeal.dto.TimeDealResponse;
 import com.rushcrew.order_service.infrastructure.client.timedeal.dto.TimeDealStockResponse;
 
+import com.rushcrew.common.exception.BusinessException;
+import com.rushcrew.order_service.global.advice.OrderErrorCode;
+import feign.FeignException;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
@@ -24,7 +27,12 @@ public class TimeDealStockAdapter implements TimeDealStockPort {
 
 	@Override
 	public TimeDealInfo getTimeDeal(@NonNull UUID timeDealId) {
-		TimeDealResponse response = feignClient.getTimeDeal(timeDealId.toString());
+		TimeDealResponse response;
+		try {
+			response = feignClient.getTimeDeal(timeDealId.toString());
+		} catch (FeignException.NotFound e) {
+			throw new BusinessException(OrderErrorCode.INVALID_TIME_DEAL);
+		}
 		TimeDealStatus status = TimeDealStatus.from(response.getStatus());
 		return TimeDealInfo.builder()
 			.timeDealId(UUID.fromString(response.getTimeDealId()))

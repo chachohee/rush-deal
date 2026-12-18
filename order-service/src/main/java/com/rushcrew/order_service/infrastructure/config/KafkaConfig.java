@@ -4,6 +4,8 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.apache.kafka.common.TopicPartition;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +17,9 @@ import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
 
 import java.util.HashMap;
@@ -72,6 +77,24 @@ public class KafkaConfig {
 	}
 
 	/**
+	 * 처리에 실패한 메시지는 1, 2, 4, 8, 16초 간격으로 다시 시도하고, 그래도 실패하면 "토픽.DLT"로 보낸다.
+	 * JSON 형식이 잘못된 메시지는 다시 시도해도 같으므로 바로 DLT로 보낸다.
+	 */
+	@Bean
+	public DefaultErrorHandler errorHandler() {
+		DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
+			kafkaTemplate(),
+			(record, e) -> new TopicPartition(record.topic() + ".DLT", -1)
+		);
+		ExponentialBackOffWithMaxRetries backOff = new ExponentialBackOffWithMaxRetries(5);
+		backOff.setInitialInterval(1_000);
+		backOff.setMultiplier(2);
+		DefaultErrorHandler errorHandler = new DefaultErrorHandler(recoverer, backOff);
+		errorHandler.addNotRetryableExceptions(JsonProcessingException.class);
+		return errorHandler;
+	}
+
+	/**
 	 * Kafka Listener Container 설정
 	 * - RECORD 단위 ACK (메시지 단위 커밋)
 	 * - 수동 커밋 모드 사용
@@ -83,6 +106,7 @@ public class KafkaConfig {
 		factory.setConsumerFactory(consumerFactory());
 		// RECORD 단위 ACK: 메시지 처리 성공 시 즉시 커밋
 		factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+		factory.setCommonErrorHandler(errorHandler());
 		return factory;
 	}
 }

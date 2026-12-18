@@ -88,7 +88,7 @@ curl -X POST http://localhost:8080/api/v1/auth/signup \
   }'
 ```
 
-`role` 값: `USER` / `SELLER` / `MASTER`
+`role` 값: `USER` / `SELLER` (관리자 `MASTER` 는 가입할 수 없고 DB 에서 역할을 바꿔야 합니다)
 
 ### 로그인 예시
 
@@ -149,7 +149,6 @@ curl -X POST http://localhost:8080/api/v1/auth/login \
 | 파일 | 용도 |
 |------|------|
 | `Dockerfile.local` | 로컬 실행용. 로컬에서 빌드한 JAR을 그대로 복사 |
-| `Dockerfile.template` | CI/CD용. Docker 내부에서 Gradle 빌드부터 처리 |
 | `Dockerfile.elasticsearch` | nori 플러그인이 포함된 ES 8.18.8 커스텀 이미지 |
 
 `start-local.sh`와 `docker-compose-app.yml`은 `Dockerfile.local`을 사용합니다.
@@ -193,7 +192,7 @@ docker exec rushdeal_order_redis redis-cli FLUSHDB
 docker compose -f docker-compose-app.yml restart order-service     # L1 Caffeine 캐시도 함께 초기화
 ```
 
-> `auth_redis`(JWT 블랙리스트, TTL 자동 만료)·`user_redis`·`gateway_redis`는 일반적으로 건드리지 않아도 됩니다.
+> `auth_redis`(JWT 블랙리스트, TTL 자동 만료)·`user_redis`는 일반적으로 건드리지 않아도 됩니다.
 
 **각 Redis 인스턴스가 저장하는 것:**
 
@@ -202,8 +201,8 @@ docker compose -f docker-compose-app.yml restart order-service     # L1 Caffeine
 | `queue_redis` | `queue:scheduler:last_run:{id}`, 대기열 sorted set | 없음 | 수동 테스트 후 FLUSHDB 권장 |
 | `timedeal_redis` | `tds:{stockId}` (재고), `td:queue:start/end` | 없음 | FLUSHDB 후 timedeal-service 재시작 |
 | `order_redis` | `order:{uuid}` | 1시간 | TTL 자동 만료, 즉시 초기화 시만 FLUSHDB |
-| `auth_redis` | JWT 블랙리스트 | 토큰 만료 시까지 | 건드리지 않아도 됨 |
-| `user_redis`, `gateway_redis` | (상시 비어 있음) | — | 불필요 |
+| `auth_redis` | JWT 블랙리스트 (auth-service 가 쓰고 api-gateway 가 읽음) | 토큰 만료 시까지 | 건드리지 않아도 됨 |
+| `user_redis` | (상시 비어 있음) | — | 불필요 |
 
 **전체 리셋(DB 포함)이 필요한 경우:**
 

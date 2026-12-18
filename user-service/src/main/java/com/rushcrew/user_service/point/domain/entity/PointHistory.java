@@ -17,7 +17,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -124,51 +123,8 @@ public class PointHistory {
         return history;
     }
 
-    public static PointHistory confirmEarn(
-        UserId userId,
-        OrderId orderId,
-        Point amount,
-        Point balanceAfter,
-        SagaId sagaId
-    ) {
-        return create(
-            userId,
-            orderId,
-            amount,
-            balanceAfter,
-            PointType.EARN_CONFIRM,
-            sagaId
-        );
-    }
-
     public boolean isOwnedBy(UserId userId) {
         return this.userId.equals(userId);
-    }
-
-    public Optional<PointHistory> cancelIfPossible(Point currentBalance) {
-        LocalDateTime cancelTime = LocalDateTime.now();
-        if (this.type.isEarnCancellable()) {
-            this.confirmedAt = cancelTime;
-            return Optional.of(toEarnCancelHistory(currentBalance));
-        }
-        if (this.type.isUseCancellable()) {
-            this.confirmedAt = cancelTime;
-            return Optional.of(toUseCancelHistory(currentBalance));
-        }
-        return Optional.empty();
-    }
-
-    public boolean isCanceled() {
-        return this.type.isCanceledStatus(); // Enum 호출
-    }
-
-    public boolean hasSagaId(SagaId sagaId) {
-        return this.sagaId.equals(sagaId);
-    }
-
-
-    public boolean isEarnConfirmed() {
-        return this.type.isConfirmedStatus(); // Enum 호출
     }
 
     private static PointHistory create(
@@ -189,30 +145,6 @@ public class PointHistory {
         return history;
     }
 
-    private PointHistory toEarnCancelHistory(Point currentBalance) {
-        return create(
-            this.userId,
-            this.orderId,
-            this.amount,
-            currentBalance,
-            PointType.EARN_CANCEL,
-            sagaId
-        );
-    }
-
-    private PointHistory toUseCancelHistory(Point currentBalance) {
-        Point updatedBalance = currentBalance.add(this.amount.getAmount());
-        return create(
-            this.userId,
-            this.orderId,
-            this.amount,
-            updatedBalance,
-            PointType.USE_CANCEL,
-            sagaId
-        );
-    }
-
-	// PointHistory.java에 추가할 메서드
 
 	/**
 	 * 포인트 환불 이력 생성 (USE_PENDING → REFUND 처리)

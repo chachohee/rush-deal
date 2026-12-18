@@ -69,8 +69,13 @@ public class TimeDealNotifyConsumer {
                 String t = userTitleFn.apply(title, node);
                 String b = userBodyFn.apply(title, node);
                 for (JsonNode uid : userIdsNode) {
-                    notificationService.create(uid.asLong(), userType, t, b, link);
-                    userCount++;
+                    try {
+                        notificationService.create(uid.asLong(), userType, t, b, link);
+                        userCount++;
+                    } catch (Exception e) {
+                        // 한 명이 실패해도 나머지 사람에게는 보낸다
+                        log.error("[Notification] {} 알림 실패 userId={}", userType, uid.asLong(), e);
+                    }
                 }
             }
 

@@ -47,7 +47,7 @@
 - Docker 기반 서비스별 실행 환경 통일
 - `docker-compose-app.yml` 단일 파일로 전체 인프라·앱·모니터링 일괄 실행
 - Flyway로 명시적 DB 마이그레이션 관리 (silent schema drift 방지)
-- GitHub Actions + AWS ECS 기반 CI/CD 파이프라인
+- 팀 프로젝트 당시 GitHub Actions + AWS ECS로 배포 (현재는 배포하지 않고 로컬에서 실행)
 
 ### 모니터링 시스템 구축
 - Prometheus + Grafana 대시보드 3종 (서비스 헬스/Kafka/비즈니스 지표)
@@ -127,7 +127,7 @@
 ### 포인트 시스템
 - 포인트 적립·차감·환불을 Kafka 이벤트로 연동해 도메인 간 결합도 최소화
 - **Redisson 분산 락**으로 동시 요청에서도 포인트 데이터 무결성 보장
-- USE_PENDING → 결제 확정 시 EARN_CONFIRM, 취소 시 USE_CANCEL 상태 전이
+- 사용: USE_PENDING → 구매 확정 시 USE_CONFIRM, 취소 시 USE_CANCEL 상태 전이
 
 ### Elasticsearch 기반 한국어 타임딜 검색
 - nori 형태소 분석기로 한국어 토큰화, 타임딜·상품·회사명 통합 검색
@@ -195,9 +195,9 @@
 ### Infrastructure
 | 분류 | 기술 |
 |------|------|
-| Cloud | AWS ECS (Fargate), RDS (PostgreSQL), ElastiCache (Redis), MSK (Kafka), ECR |
+| Cloud (팀 프로젝트 당시) | AWS ECS (Fargate), RDS (PostgreSQL), ElastiCache (Redis), MSK (Kafka), ECR |
 | Container | Docker, Docker Compose |
-| CI/CD | GitHub Actions, AWS CodeDeploy |
+| CI/CD (팀 프로젝트 당시) | GitHub Actions, AWS CodeDeploy |
 
 ### Monitoring
 | 분류 | 기술 |
@@ -321,23 +321,31 @@ Saga·Outbox 패턴 기반의 주문 생성 전체 흐름입니다.
 
 > `--max-workers=1`은 필수입니다. 서비스별 테스트가 병렬로 실행되면 여러 Kafka Testcontainer가 동시에 기동되어 OOM으로 컨테이너 시작에 실패할 수 있습니다.
 
-### 테스트 목록 (12개 클래스 · 38개 케이스)
+### 테스트 목록 (20개 클래스 · 110개 케이스)
 
 | 서비스 | 테스트 클래스 | 테스트 수 | 검증 영역 |
 |---|---|---:|---|
 | api-gateway | ApiGatewayApplicationTests | 1 | 컨텍스트 로드 |
+| api-gateway | JwtAuthenticationFilterTest | 12 | 토큰 검증, 공개·내부 경로 구분, 위조 헤더 제거 |
 | auth-service | AuthServiceApplicationTests | 1 | 컨텍스트 로드 |
+| auth-service | TokenLifecycleIntegrationTest | 6 | 토큰 재발급·로그아웃·전체 로그아웃, MASTER 가입 거부 |
 | discovery-service | DiscoveryServiceApplicationTests | 1 | 컨텍스트 로드 |
 | notification-service | KafkaEventIntegrationTest | 5 | order.* / user.account.event / timedeal.*.notify Kafka fanout |
 | notification-service | RestApiIntegrationTest | 4 | 알림 조회·읽음 처리 REST API |
+| notification-service | WebSocketSecurityIntegrationTest | 1 | 다른 사용자 알림 구독 차단 |
 | order-service | OrderApplicationTests | 1 | 컨텍스트 로드 |
 | order-service | OrderDomainIntegrationTest | 7 | Order 상태 전이, Outbox 이벤트, 환불 조건, Spring Batch 자동 구매확정 |
+| order-service | OrderFlowIntegrationTest | 14 | 주문 Saga·보상, 결제 완료, 취소·환불, 결제 시간 초과 |
 | payment-service | PaymentDomainIntegrationTest | 6 | 결제 생성·완료·실패·중복 방지, finalAmount 검증 |
-| product-service | ProductLifecycleIntegrationTest | 7 | 상품 등록·수정·비활성화·삭제·옵션 관리 |
+| payment-service | PaymentFlowIntegrationTest | 9 | 결제 준비·완료·웹훅·취소, 이벤트 재전송 |
+| product-service | ProductLifecycleIntegrationTest | 9 | 상품 등록·수정·비활성화·삭제·옵션 관리, 비활성 상품 노출 범위 |
 | queue-service | QueuePolicyIntegrationTest | 4 | 중복 활성 정책 거부, STOPPED upsert, time-deal-end 수신 시 STOPPED 전환 |
+| queue-service | QueueServiceIntegrationTest | 6 | 대기열 진입·순번·입장, 일시정지, 토큰 소유자 확인 |
 | timedeal-service | InterestedDealIntegrationTest | 5 | 관심 등록 idempotent, findUserIdsByTimeDealId, 참조 무결성 |
+| timedeal-service | StockFlowIntegrationTest | 9 | 재고 예약·확정·복원, 판매자 권한 |
 | user-service | AdminActionIntegrationTest | 3 | block·unblock·changeRole이 audit log + Kafka 이벤트 + DB 상태를 한 트랜잭션으로 |
-| **합계** | | **38** | |
+| user-service | PointAndAddressIntegrationTest | 6 | 포인트 적립·사용·환불 중복 처리, 기본 배송지 |
+| **합계** | | **110** | |
 
 추가 효과로, Flyway 베이스라인의 `NotificationType` 체크 제약이 enum 추가분을 누락한 **silent drift를 자동 발견**하여 마이그레이션을 추가하는 계기가 됐습니다.
 
@@ -375,7 +383,6 @@ rush-deal/
 ├── docker-compose-app.yml   # 로컬 전체 실행 (인프라 + 앱 + 모니터링)
 ├── Dockerfile.local         # 로컬 빌드용 (JAR 복사)
 ├── Dockerfile.elasticsearch # nori plugin 포함한 ES 이미지
-├── Dockerfile.template      # CI/CD용 (Docker 내부 빌드)
 ├── start-local.sh           # 로컬 전체 실행 스크립트
 ├── stop-local.sh            # 로컬 전체 종료 스크립트
 └── LOCAL_SETUP.md           # 로컬 실행 가이드

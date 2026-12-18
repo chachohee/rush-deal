@@ -2,18 +2,18 @@ package com.rushcrew.order_service.application.command.service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.order_service.application.command.dto.command.ConfirmPurchaseCommand;
 import com.rushcrew.order_service.application.command.dto.result.ConfirmPurchaseResult;
 import com.rushcrew.order_service.application.port.out.OrderCommandPort;
 import com.rushcrew.order_service.application.command.usecase.ConfirmPurchaseUseCase;
-import com.rushcrew.order_service.application.port.out.OutboxPort;
 import com.rushcrew.order_service.application.port.out.PointEventPort;
+import com.rushcrew.order_service.domain.enums.OrderStatus;
 import com.rushcrew.order_service.domain.model.order.Order;
 import com.rushcrew.order_service.global.advice.OrderErrorCode;
 import com.rushcrew.order_service.infrastructure.messaging.event.OutboxEventType;
@@ -28,15 +28,14 @@ public class ConfirmPurchaseService implements ConfirmPurchaseUseCase {
 
 	private final OrderCommandPort orderCommandPort;
 	private final PointEventPort pointEventPort;
-	private final OutboxPort outboxPort;
-	private final ObjectMapper objectMapper;
+	private final OrderEventRecorder orderEventRecorder;
 
 	@Override
 	@Transactional
 	public ConfirmPurchaseResult confirmPurchase(ConfirmPurchaseCommand command) {
 		log.info("구매확정 처리 시작: orderId={}, userId={}", command.orderId(), command.userId());
 
-		Order order = orderCommandPort.findById(command.orderId())
+		Order order = orderCommandPort.findByIdForUpdate(command.orderId())
 			.orElseThrow(() -> new BusinessException(OrderErrorCode.ORDER_NOT_FOUND));
 
 		if (!order.isOwnedBy(command.userId())) {
@@ -48,44 +47,44 @@ public class ConfirmPurchaseService implements ConfirmPurchaseUseCase {
 			throw new BusinessException(OrderErrorCode.ORDER_CANNOT_CONFIRM_PURCHASE);
 		}
 
-		// 주문 상태 변경 PAID -> PURCHASE_CONFIRMED
-		order.confirmPurchase();
-		Order savedOrder = orderCommandPort.save(order);	// DB 저장
-
-		log.info("구매확정 완료: orderId={}", savedOrder.getOrderId());
-
-		// 포인트 적립 요청 이벤트 발행 (kafka 비동기 통신 - outbox 패턴)
-		pointEventPort.publishPointEarnRequested(
-			savedOrder.getUserId(),
-			savedOrder.getOrderId(),
-			savedOrder.getFinalAmount(),
-			savedOrder.getSagaId(),
-			"구매확정"
-		);
-
-		// ORDER_PURCHASE_CONFIRMED 이벤트를 outbox에 저장
-		try {
-			Map<String, Object> eventPayload = new HashMap<>();
-			eventPayload.put("orderId", savedOrder.getOrderId());
-			eventPayload.put("userId", savedOrder.getUserId());
-			eventPayload.put("status", savedOrder.getStatus().name());
-			eventPayload.put("finalAmount", savedOrder.getFinalAmount());
-			eventPayload.put("purchaseConfirmedAt", savedOrder.getPurchaseConfirmedAt());
-
-			outboxPort.createAndSave(
-				"ORDER",
-				savedOrder.getOrderId(),
-				OutboxEventType.ORDER_PURCHASE_CONFIRMED,
-				objectMapper.writeValueAsString(eventPayload)
-			);
-		} catch (Exception e) {
-			log.error("ORDER_PURCHASE_CONFIRMED 이벤트 저장 실패: orderId={}", savedOrder.getOrderId(), e);
-		}
+		confirm(order, OrderStatus.PURCHASE_CONFIRMED.getDescription());
 
 		return ConfirmPurchaseResult.builder()
-			.orderId(savedOrder.getOrderId())
-			.orderStatus(savedOrder.getStatus().name())
-			.purchaseConfirmedAt(savedOrder.getPurchaseConfirmedAt())
+			.orderId(order.getOrderId())
+			.orderStatus(order.getStatus().name())
+			.purchaseConfirmedAt(order.getPurchaseConfirmedAt())
 			.build();
+	}
+
+	/** 자동 구매확정 배치용. 조회한 뒤 환불되는 등 상태가 바뀐 주문은 건너뛴다. */
+	@Transactional
+	public boolean confirmAutomatically(UUID orderId) {
+		Order order = orderCommandPort.findByIdForUpdate(orderId)
+			.orElseThrow(() -> new BusinessException(OrderErrorCode.ORDER_NOT_FOUND));
+		if (!order.canConfirmPurchase()) {
+			return false;
+		}
+		confirm(order, "자동 구매확정");
+		return true;
+	}
+
+	/** PAID → PURCHASE_CONFIRMED 로 바꾸고 포인트 적립을 요청한다. */
+	private void confirm(Order order, String reason) {
+		order.confirmPurchase(reason);
+		orderCommandPort.save(order);
+
+		pointEventPort.publishPointEarnRequested(
+			order.getUserId(),
+			order.getOrderId(),
+			order.getFinalAmount(),
+			order.getSagaId(),
+			reason
+		);
+
+		Map<String, Object> details = new HashMap<>();
+		details.put("finalAmount", order.getFinalAmount());
+		details.put("purchaseConfirmedAt", order.getPurchaseConfirmedAt());
+		orderEventRecorder.record(order, OutboxEventType.ORDER_PURCHASE_CONFIRMED, details);
+		log.info("구매확정 완료: orderId={}, 사유={}", order.getOrderId(), reason);
 	}
 }

@@ -87,8 +87,8 @@ public class UserController {
         return ResponseEntity.ok().build();
     }
 
+    // auth-service 가 토큰 재발급 때 호출한다. 외부 접근은 게이트웨이에서 막는다.
     @GetMapping("/internal/users/{userId}")
-    @PreAuthorize("hasRole('MASTER')")
     public ResponseEntity<UserInfoResponse> getUserById(
         @PathVariable Long userId
     ) {

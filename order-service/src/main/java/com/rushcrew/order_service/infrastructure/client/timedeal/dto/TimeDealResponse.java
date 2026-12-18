@@ -15,5 +15,5 @@ public class TimeDealResponse {
 	@NonNull private String title;
 	@NonNull private String status;
 	@NonNull private BigDecimal discountPrice;
-	@NonNull private Long limitQuantity;
+	private Long limitQuantity; // 구매 제한이 없으면 null
 }

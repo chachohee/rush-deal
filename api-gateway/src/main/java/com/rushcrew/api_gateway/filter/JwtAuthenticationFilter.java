@@ -9,15 +9,18 @@ import com.rushcrew.api_gateway.model.UserInfo;
 import com.rushcrew.common.exception.BusinessException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.security.SignatureException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
+import org.springframework.http.server.PathContainer;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
@@ -44,12 +47,17 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         ServerWebExchange exchange,
         GatewayFilterChain chain
     ) {
-        String path = exchange.getRequest().getURI().getPath();
-        String method = exchange.getRequest().getMethod() != null
-            ? exchange.getRequest().getMethod().name() : "";
+        Optional<String> normalized = normalizePath(exchange.getRequest());
+        if (normalized.isEmpty() || isInternal(
+            exchange.getRequest().getMethod().name(), normalized.get())) {
+            return Mono.error(new BusinessException(GatewayErrorCode.NOT_FOUND));
+        }
+        String path = normalized.get();
+        String method = exchange.getRequest().getMethod().name();
 
         if (isPublic(method, path)) {
-            return chain.filter(exchange);
+            // 공개 경로도 클라이언트가 직접 넣은 X-User-* 헤더는 지우고 넘긴다
+            return chain.filter(withoutUserHeaders(exchange));
         }
 
         Optional<String> extracted = RequestTokenExtractor.extractAccessToken(
@@ -83,8 +91,9 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                     new BusinessException(GatewayErrorCode.TOKEN_SIGNATURE_INVALID)
                 )
             )
-            .onErrorResume(MalformedJwtException.class, e ->
-                Mono.error(new BusinessException(GatewayErrorCode.TOKEN_INVALID))
+            .onErrorMap(
+                e -> e instanceof JwtException || e instanceof IllegalArgumentException,
+                e -> new BusinessException(GatewayErrorCode.TOKEN_INVALID)
             )
             .flatMap(claims ->
                 processClaims(exchange, chain, accessToken, claims)
@@ -100,7 +109,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     ) {
         return validateClaims(exchange, claims)
             .flatMap(userInfo ->
-                validateBlacklist(exchange, accessToken, userInfo)
+                validateBlacklist(claims.getIssuedAt().toInstant(), accessToken, userInfo)
             )
             .flatMap(userInfo ->
                 forwardRequestWithHeaders(exchange, chain, userInfo)
@@ -115,8 +124,10 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         String userId = claims.getSubject();
         String email = claims.get("email", String.class);
         String role = claims.get("role", String.class);
+        String tokenType = claims.get("tokenType", String.class);
 
-        if (userId == null || email == null || role == null) {
+        if (userId == null || email == null || role == null
+            || claims.getIssuedAt() == null || !"access".equals(tokenType)) {
             return Mono.error(new BusinessException(GatewayErrorCode.TOKEN_INVALID));
         }
 
@@ -125,7 +136,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     // 블랙리스트 검증
     private Mono<UserInfo> validateBlacklist(
-        ServerWebExchange exchange,
+        Instant issuedAt,
         String accessToken,
         UserInfo info
     ) {
@@ -136,8 +147,8 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                         new BusinessException(GatewayErrorCode.TOKEN_BLACKLISTED)
                     );
                 }
-                return blacklistService.isUserBlacklisted(
-                    Long.valueOf(info.userId())
+                return blacklistService.isRevokedForUser(
+                    Long.valueOf(info.userId()), issuedAt
                 );
             })
             .flatMap(isUserBlacklisted -> {
@@ -179,11 +190,45 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         );
     }
 
+    private ServerWebExchange withoutUserHeaders(ServerWebExchange exchange) {
+        ServerHttpRequest request = exchange.getRequest().mutate()
+            .headers(headers -> {
+                headers.remove(USER_ID_HEADER);
+                headers.remove(USER_EMAIL_HEADER);
+                headers.remove(USER_ROLE_HEADER);
+            })
+            .build();
+        return exchange.mutate().request(request).build();
+    }
+
+    // "//", ";param", 퍼센트 인코딩으로 경로 규칙을 피해 가지 못하게 세그먼트 단위로 정리한다.
+    // "." / ".." / 인코딩된 "/" 가 들어 있으면 빈 값을 돌려주고 요청을 거절한다.
+    private Optional<String> normalizePath(ServerHttpRequest request) {
+        StringBuilder path = new StringBuilder();
+        for (PathContainer.Element element : request.getPath().elements()) {
+            if (!(element instanceof PathContainer.PathSegment segment)) {
+                continue;
+            }
+            String value = segment.valueToMatch();
+            if (value.equals(".") || value.equals("..") || value.contains("/")) {
+                return Optional.empty();
+            }
+            path.append('/').append(value);
+        }
+        return Optional.of(path.isEmpty() ? "/" : path.toString());
+    }
+
     private boolean isPublic(String method, String path) {
-        return gatewayProperties
-            .publicPaths()
-            .stream()
-            .anyMatch(rule -> matches(rule, method, path));
+        return matchesAny(gatewayProperties.publicPaths(), method, path);
+    }
+
+    // 서비스끼리만 호출하는 경로는 외부에 열지 않는다
+    private boolean isInternal(String method, String path) {
+        return matchesAny(gatewayProperties.internalPaths(), method, path);
+    }
+
+    private boolean matchesAny(List<String> rules, String method, String path) {
+        return rules.stream().anyMatch(rule -> matches(rule, method, path));
     }
 
     // 룰 포맷:

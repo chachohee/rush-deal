@@ -27,4 +27,8 @@ public interface ProductRepository {
     Optional<ProductOption> findOptionBySkuId(UUID skuId);
 
     Optional<Product> findById(UUID productId);
+
+    Page<Product> findAllNotDeleted(Pageable pageable);
+
+    Page<Product> findBySellerId(Long sellerId, Pageable pageable);
 }

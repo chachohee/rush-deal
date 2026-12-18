@@ -21,8 +21,23 @@ public class OrderCommandAdapter implements OrderCommandPort {
 	private final OrderJpaRepository orderJpaRepository;
 
 	@Override
-	public Long getTotalPurchasedQuantity(Long userId, UUID productId) {
-		return orderJpaRepository.getTotalPurchasedQuantity(userId, productId);
+	public long getOrderedQuantity(Long userId, UUID timeDealId) {
+		return orderJpaRepository.getOrderedQuantity(userId, timeDealId);
+	}
+
+	@Override
+	public void lockPurchase(Long userId, UUID timeDealId) {
+		orderJpaRepository.lockPurchase("purchase:" + userId + ":" + timeDealId);
+	}
+
+	@Override
+	public Optional<Order> findByIdForUpdate(UUID orderId) {
+		return orderJpaRepository.findByIdForUpdate(orderId);
+	}
+
+	@Override
+	public List<UUID> findAutoConfirmTargetIds(Instant now) {
+		return orderJpaRepository.findAutoConfirmTargetIds(now);
 	}
 
 	@Override

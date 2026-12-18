@@ -75,6 +75,9 @@ public class OutboxEventType {
 	/** 재고 예약 요청 */
 	public static final String STOCK_RESERVATION_REQUESTED = "STOCK_RESERVATION_REQUESTED";
 
+	/** 재고 판매 확정 요청 (결제 완료) */
+	public static final String STOCK_CONFIRM_REQUESTED = "STOCK_CONFIRM_REQUESTED";
+
 	/** 재고 복구 요청 */
 	public static final String STOCK_ROLLBACK_REQUESTED = "STOCK_ROLLBACK_REQUESTED";
 }

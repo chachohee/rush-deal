@@ -101,6 +101,15 @@ public class OrderReservation extends BaseEntity {
 		this.releasedAt = Instant.now();
 	}
 
+	// 결제한 주문이 환불되어 잡아 둔 재고를 돌려줄 때
+	public void release() {
+		if (this.status != ReservationStatus.RESERVED && this.status != ReservationStatus.CONFIRMED) {
+			throw new IllegalStateException("RESERVED 또는 CONFIRMED 상태에서만 해제할 수 있습니다.");
+		}
+		this.status = ReservationStatus.CANCELLED;
+		this.releasedAt = Instant.now();
+	}
+
 	// 예약 만료 여부 확인
 	public boolean isExpired() {
 		return Instant.now().isAfter(expiresAt);

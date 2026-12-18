@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.order_service.application.command.dto.command.CreateOrderCommand;
 import com.rushcrew.order_service.application.port.out.OrderCommandPort;
-import com.rushcrew.order_service.application.port.dto.TimeDealInfo;
 import com.rushcrew.order_service.global.advice.OrderErrorCode;
 
 import lombok.RequiredArgsConstructor;
@@ -21,34 +20,37 @@ public class PurchaseLimitValidator {
 
 	private final OrderCommandPort orderCommandPort;
 
+	/** 주문 접수 시 빠르게 거른다. 동시에 들어온 주문은 주문을 만들 때 잠금을 걸고 다시 확인한다. */
 	public void validate(
 		Long userId,
-		UUID productId,
+		UUID timeDealId,
 		List<CreateOrderCommand.OrderItemCommand> items,
-		TimeDealInfo timeDeal
+		Long limitQuantity
 	) {
-		long requestQuantity = items.stream()
-			.mapToLong(CreateOrderCommand.OrderItemCommand::quantity).sum();
+		if (limitQuantity == null) {
+			return;
+		}
+		long requested = items.stream().mapToLong(CreateOrderCommand.OrderItemCommand::quantity).sum();
+		long ordered = orderCommandPort.getOrderedQuantity(userId, timeDealId);
 
-		log.debug("[PurchaseLimit] 구매 제한 검증 시작 - userId={}, productId={}, requestQty={}",
-			userId, productId, requestQuantity);
-
-		Long totalPurchased = orderCommandPort.getTotalPurchasedQuantity(userId, productId);
-		Long limitQuantity = timeDeal.limitQuantity();
-
-		log.debug("[PurchaseLimit] 검증 데이터 - totalPurchased={}, limitQuantity={}",
-			totalPurchased, limitQuantity);
-
-		if (limitQuantity != null && (totalPurchased + requestQuantity) > limitQuantity) {
-			log.warn("[PurchaseLimit] 구매 제한 초과 감지!");
-			log.warn("  - userId: {}", userId);
-			log.warn("  - 기존 구매: {}개", totalPurchased);
-			log.warn("  - 요청 수량: {}개", requestQuantity);
-			log.warn("  - 총 수량: {}개", totalPurchased + requestQuantity);
-			log.warn("  - 제한 수량: {}개", limitQuantity);
+		if (ordered + requested > limitQuantity) {
+			log.warn("구매 제한 초과: userId={}, timeDealId={}, 기존={}, 요청={}, 제한={}",
+				userId, timeDealId, ordered, requested, limitQuantity);
 			throw new BusinessException(OrderErrorCode.PURCHASE_LIMIT_EXCEEDED);
 		}
+	}
 
-		log.debug("[PurchaseLimit] 구매 제한 검증 통과 - userId={}", userId);
+	/** 같은 사용자의 같은 타임딜 주문을 한 건씩 처리하도록 잠근 뒤 확인한다. 트랜잭션 안에서 호출해야 한다. */
+	public void validateWithLock(
+		Long userId,
+		UUID timeDealId,
+		List<CreateOrderCommand.OrderItemCommand> items,
+		Long limitQuantity
+	) {
+		if (limitQuantity == null) {
+			return;
+		}
+		orderCommandPort.lockPurchase(userId, timeDealId);
+		validate(userId, timeDealId, items, limitQuantity);
 	}
 }

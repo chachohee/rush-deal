@@ -8,15 +8,11 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.order_service.application.command.dto.command.UpdateOrderCommand;
 import com.rushcrew.order_service.application.command.dto.result.UpdateOrderResult;
-import com.rushcrew.order_service.application.port.out.OrderCachePort;
 import com.rushcrew.order_service.application.port.out.OrderCommandPort;
 import com.rushcrew.order_service.application.command.usecase.UpdateOrderUseCase;
-import com.rushcrew.order_service.application.port.out.OutboxPort;
-import com.rushcrew.order_service.application.port.out.OrderQueryPort;
 import com.rushcrew.order_service.domain.enums.OrderStatus;
 import com.rushcrew.order_service.domain.model.order.Order;
 import com.rushcrew.order_service.global.advice.OrderErrorCode;
@@ -39,10 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 public class UpdateOrderService implements UpdateOrderUseCase {
 
 	private final OrderCommandPort orderCommandPort;
-	private final OrderQueryPort orderQueryPort;
-	private final OrderCachePort orderCachePort;
-	private final OutboxPort outboxPort;
-	private final ObjectMapper objectMapper;
+	private final OrderEventRecorder orderEventRecorder;
 
 	private static final int PENDING_UPDATE_MAX_MINUTES = 15; // PENDING 상태 수정 가능 시간 (15분)
 	private static final int PAID_UPDATE_MAX_DAYS = 7; // PAID 상태 수정 가능 시간 (7일)
@@ -52,7 +45,7 @@ public class UpdateOrderService implements UpdateOrderUseCase {
 	public UpdateOrderResult updateOrder(UpdateOrderCommand command) {
 		log.info("주문 수정 시작: orderId={}, userId={}", command.orderId(), command.userId());
 
-		Order order = orderCommandPort.findById(command.orderId())
+		Order order = orderCommandPort.findByIdForUpdate(command.orderId())
 			.orElseThrow(() -> new BusinessException(OrderErrorCode.ORDER_NOT_FOUND));
 
 		if (!order.isOwnedBy(command.userId())) {
@@ -86,29 +79,10 @@ public class UpdateOrderService implements UpdateOrderUseCase {
 
 		log.info("주문 수정 완료: orderId={}", savedOrder.getOrderId());
 
-		// 즉시 캐시 갱신
-		updateCacheImmediately(savedOrder);
-
-		// Outbox 이벤트 저장
-		try {
-			Map<String, Object> eventPayload = new HashMap<>();
-			eventPayload.put("orderId", savedOrder.getOrderId());
-			eventPayload.put("userId", savedOrder.getUserId());
-			eventPayload.put("status", savedOrder.getStatus().name());
-			eventPayload.put("updatedAt", Instant.now());
-			eventPayload.put("shippingInfo", savedOrder.getShippingInfo());
-
-			outboxPort.createAndSave(
-				"ORDER",
-				savedOrder.getOrderId(),
-				OutboxEventType.ORDER_UPDATED,
-				objectMapper.writeValueAsString(eventPayload)
-			);
-
-			log.info("ORDER_UPDATED 이벤트 Outbox 저장 완료: orderId={}", savedOrder.getOrderId());
-		} catch (Exception e) {
-			log.error("ORDER_UPDATED Outbox 이벤트 저장 실패: orderId={}", savedOrder.getOrderId(), e);
-		}
+		Map<String, Object> details = new HashMap<>();
+		details.put("updatedAt", Instant.now());
+		details.put("shippingInfo", savedOrder.getShippingInfo());
+		orderEventRecorder.record(savedOrder, OutboxEventType.ORDER_UPDATED, details);
 
 		return UpdateOrderResult.builder()
 			.orderId(savedOrder.getOrderId())
@@ -160,26 +134,6 @@ public class UpdateOrderService implements UpdateOrderUseCase {
 			if (daysSincePayment > PAID_UPDATE_MAX_DAYS) {
 				throw new BusinessException(OrderErrorCode.ORDER_UPDATE_TIME_EXPIRED);
 			}
-		}
-	}
-
-	/**
-	 * 즉시 캐시 갱신
-	 */
-	private void updateCacheImmediately(Order order) {
-		try {
-			orderQueryPort.findOrderDetail(order.getOrderId())
-				.ifPresentOrElse(
-					dto -> {
-						orderCachePort.updateOrderCache(order.getOrderId(), dto);
-						log.info("[Cache] 주문 수정 후 즉시 캐시 갱신: orderId={}", order.getOrderId());
-					},
-					() -> {
-						log.warn("[Cache] 수정된 주문 조회 실패 (캐시 갱신 생략): orderId={}", order.getOrderId());
-					}
-				);
-		} catch (Exception e) {
-			log.error("[Cache] 주문 수정 후 캐시 갱신 실패: orderId={}", order.getOrderId(), e);
 		}
 	}
 }

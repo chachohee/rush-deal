@@ -4,10 +4,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rushcrew.order_service.application.port.out.StockEventPort;
 import com.rushcrew.order_service.domain.model.order.OrderReservation;
@@ -27,47 +27,34 @@ public class StockEventPublisher implements StockEventPort {
 	private final ObjectMapper objectMapper;
 
 	@Override
-	public void publishStockReservationCancelledBatch(UUID orderId, UUID sagaId, Map<UUID, Long> stockReservations, String reason) {
-		try {
-			log.info("재고 예약 취소 배치 이벤트 발행: orderId={}, itemCount={}",
-				orderId, stockReservations.size());
-
-			// 배치 이벤트 구조
-			Map<String, Object> event = new HashMap<>();
-			event.put("orderId", orderId.toString());
-			event.put("sagaId", sagaId.toString());
-			event.put("reason", reason);
-
-			// 재고 목록 (stockId와 quantity 포함)
-			List<Map<String, Object>> items = stockReservations.entrySet().stream()
-				.map(entry -> {
-					Map<String, Object> item = new HashMap<>();
-					item.put("stockId", entry.getKey().toString());
-					item.put("quantity", entry.getValue());
-					return item;
-				})
-				.collect(Collectors.toList());
-
-			event.put("items", items);
-
-			String payload = objectMapper.writeValueAsString(event);
-
-			OutboxEventEntity outbox = OutboxEventEntity.create(
-				"ORDER",
-				orderId,
-				OutboxEventType.STOCK_ROLLBACK_REQUESTED,
-				payload
-			);
-
-			outboxRepository.save(outbox);
-
-			log.info("재고 예약 취소 배치 이벤트 Outbox 저장 완료: orderId={}, itemCount={}",
-				orderId, stockReservations.size());
-
-		} catch (Exception e) {
-			log.error("재고 예약 취소 배치 이벤트 발행 실패: orderId={}", orderId, e);
-			throw new RuntimeException("재고 예약 취소 배치 이벤트 발행 실패", e);
-		}
+	public void publishStockConfirmRequested(UUID orderId, UUID sagaId, Map<UUID, Long> stocks) {
+		save(OutboxEventType.STOCK_CONFIRM_REQUESTED, orderId, sagaId, stocks, "결제 완료");
 	}
 
+	@Override
+	public void publishStockReservationCancelledBatch(UUID orderId, UUID sagaId, Map<UUID, Long> stockReservations, String reason) {
+		save(OutboxEventType.STOCK_ROLLBACK_REQUESTED, orderId, sagaId, stockReservations, reason);
+	}
+
+	private void save(String eventType, UUID orderId, UUID sagaId, Map<UUID, Long> stocks, String reason) {
+		List<Map<String, Object>> items = stocks.entrySet().stream()
+			.map(entry -> Map.<String, Object>of(
+				"stockId", entry.getKey().toString(),
+				"quantity", entry.getValue()))
+			.toList();
+
+		Map<String, Object> event = new HashMap<>();
+		event.put("orderId", orderId.toString());
+		event.put("sagaId", sagaId.toString());
+		event.put("reason", reason);
+		event.put("items", items);
+
+		try {
+			outboxRepository.save(OutboxEventEntity.create(
+				"ORDER", orderId, eventType, objectMapper.writeValueAsString(event)));
+		} catch (JsonProcessingException e) {
+			throw new IllegalStateException("재고 이벤트를 JSON으로 바꾸지 못했습니다.", e);
+		}
+		log.info("재고 이벤트 Outbox 저장: eventType={}, orderId={}, itemCount={}", eventType, orderId, items.size());
+	}
 }

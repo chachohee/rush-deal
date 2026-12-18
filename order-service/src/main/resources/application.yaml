@@ -32,6 +32,8 @@ spring:
     driver-class-name: org.postgresql.Driver
 
   jpa:
+    # 요청 시작부터 끝까지 엔티티를 붙잡고 있으면, 잠금 조회를 해도 먼저 읽은 옛 값이 나온다
+    open-in-view: false
     hibernate:
       ddl-auto: ${JPA_DDL_AUTO:validate}
     show-sql: ${SHOW_SQL:false}
@@ -79,6 +81,8 @@ spring:
             url: ${QUEUE_SERVICE_URL:http://localhost:8040}
           payment-service:
             url: ${PAYMENT_SERVICE_URL:http://localhost:8010}
+            connect-timeout: 5000
+            read-timeout: 25000   # PortOne 취소 응답까지 기다린다
 
 logging:
   level:
@@ -115,3 +119,6 @@ management:
   tracing:
     sampling:
       probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:1.0}
+
+order:
+  pending-timeout-minutes: ${ORDER_PENDING_TIMEOUT_MINUTES:15}

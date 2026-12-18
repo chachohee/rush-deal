@@ -69,7 +69,20 @@ public class SagaInstance {
 		this.steps.add(SagaStep.create(this, stepName.name(), status));
 	}
 
-	public void complete() {
+	/** 실행 중으로 남겨 둔 단계를 완료로 바꾼다. */
+	public void completeStep(SagaStepName stepName) {
+		this.steps.stream()
+			.filter(step -> step.getStepName().equals(stepName.name()) && step.getStatus() == SagaStatus.RUNNING)
+			.forEach(SagaStep::complete);
+	}
+
+	/** 결과와 상관없이 한 번이라도 시작한 단계인지 */
+	public boolean hasStep(SagaStepName stepName) {
+		return this.steps.stream().anyMatch(step -> step.getStepName().equals(stepName.name()));
+	}
+
+	public void complete(UUID orderId) {
+		this.orderId = orderId;
 		this.status = SagaStatus.COMPLETED;
 		this.completedAt = Instant.now();
 	}

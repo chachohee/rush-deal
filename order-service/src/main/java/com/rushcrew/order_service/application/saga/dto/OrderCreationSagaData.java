@@ -3,6 +3,7 @@ package com.rushcrew.order_service.application.saga.dto;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.rushcrew.order_service.application.command.dto.command.CreateOrderCommand;
 import com.rushcrew.order_service.domain.vo.ProductSnapshot;
@@ -34,9 +35,13 @@ public class OrderCreationSagaData {
 	private UUID orderId;
 	private String queueToken;
 
+	/** 주문 접수 시 확인한 1인당 구매 제한 수량 (제한이 없으면 null) */
+	private Long limitQuantity;
+
 	/**
 	 * 포인트 사용 여부 확인
 	 */
+	@JsonIgnore
 	public boolean hasPointUsage() {
 		return command != null
 			&& command.pointUsed() != null

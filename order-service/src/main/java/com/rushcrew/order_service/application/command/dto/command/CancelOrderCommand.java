@@ -11,8 +11,8 @@ public record CancelOrderCommand(
 	String cancelReason,
 	boolean isSystemCancel
 ) {
-	// 관리자 취소 (수동)
-	public static CancelOrderCommand ofAdmin(UUID orderId, Long userId, String cancelReason) {
+	// 사용자가 직접 취소
+	public static CancelOrderCommand ofUser(UUID orderId, Long userId, String cancelReason) {
 		return new CancelOrderCommand(orderId, userId, cancelReason, false);
 	}
 

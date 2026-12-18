@@ -9,6 +9,9 @@ import com.rushcrew.common.dto.ApiResponse;
 import com.rushcrew.order_service.application.query.dto.OrderSagaResult;
 import com.rushcrew.order_service.application.query.usecase.GetOrderSagaUseCase;
 
+import com.rushcrew.order_service.global.security.model.UserDetailsImpl;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -19,12 +22,13 @@ public class OrderSagaQueryController {
 	private final GetOrderSagaUseCase getOrderSagaUseCase;
 
 	@GetMapping("/saga/{sagaId}")
-	@PreAuthorize("hasRole('MASTER')")
+	@PreAuthorize("hasAnyRole('USER', 'SELLER', 'MASTER')")
 	public ApiResponse<OrderSagaResult> getSaga(
-		@PathVariable UUID sagaId
+		@PathVariable UUID sagaId,
+		@AuthenticationPrincipal UserDetailsImpl userDetails
 	) {
 		return ApiResponse.success(
-			getOrderSagaUseCase.getSaga(sagaId)
+			getOrderSagaUseCase.getSaga(sagaId, userDetails.userId(), userDetails.role())
 		);
 	}
 }

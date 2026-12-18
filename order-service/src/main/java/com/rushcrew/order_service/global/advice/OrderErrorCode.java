@@ -29,6 +29,8 @@ public enum OrderErrorCode implements ErrorCode {
 	ORDER_UPDATE_TIME_EXPIRED(HttpStatus.BAD_REQUEST, "ORDER_UPDATE_TIME_EXPIRED", "주문 수정 가능 시간이 지났습니다."),
 	ORDER_UPDATE_NO_CHANGES(HttpStatus.BAD_REQUEST, "ORDER_UPDATE_NO_CHANGES", "수정할 항목이 없습니다."),
 	ORDER_CANNOT_UPDATE_POINT_AFTER_CREATION(HttpStatus.BAD_REQUEST, "ORDER_CANNOT_UPDATE_POINT_AFTER_CREATION", "주문 생성 후 포인트 사용량은 수정할 수 없습니다."), 
+	POINT_EXCEEDS_ORDER_AMOUNT(HttpStatus.BAD_REQUEST, "POINT_EXCEEDS_ORDER_AMOUNT", "포인트는 주문 금액까지만 사용할 수 있습니다."),
+	PAYMENT_CANCEL_FAILED(HttpStatus.BAD_GATEWAY, "PAYMENT_CANCEL_FAILED", "결제 취소에 실패했습니다. 잠시 후 다시 시도해주세요."),
 	POINT_SERVICE_ERROR(HttpStatus.BAD_REQUEST, "POINT_SERVICE_ERROR", "포인트 서비스 에러 발생");
 
 	private final HttpStatus httpStatus;

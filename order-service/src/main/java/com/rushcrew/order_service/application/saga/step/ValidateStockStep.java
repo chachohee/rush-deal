@@ -1,5 +1,7 @@
 package com.rushcrew.order_service.application.saga.step;
 
+import java.math.BigDecimal;
+
 import org.springframework.stereotype.Component;
 
 import com.rushcrew.common.exception.BusinessException;
@@ -14,6 +16,8 @@ import com.rushcrew.order_service.application.validator.PurchaseLimitValidator;
 import com.rushcrew.order_service.application.validator.QueueTokenValidator;
 import com.rushcrew.order_service.application.validator.TimeDealValidator;
 import com.rushcrew.order_service.domain.enums.SagaStepName;
+
+import com.rushcrew.order_service.global.advice.OrderErrorCode;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -63,10 +67,12 @@ public class ValidateStockStep {
 				context.getSagaId(), command.userId(), command.productId());
 			purchaseLimitValidator.validate(
 				command.userId(),
-				command.productId(),
+				command.timeDealId(),
 				command.orderItems(),
-				timeDeal
+				timeDeal.limitQuantity()
 			);
+			data.setLimitQuantity(timeDeal.limitQuantity());
+			validatePoint(command, timeDeal);
 			log.info("[Saga-{}] Step 1-4: 구매 제한 검증 완료", context.getSagaId());
 
 			log.info("[Saga-{}] Step 1: {} 완료", context.getSagaId(), SagaStepName.VALIDATE_STOCK.getDescription());
@@ -86,6 +92,16 @@ public class ValidateStockStep {
 			log.error("[Saga-{}] Step 1: {} 실패 - {}",
 				context.getSagaId(), SagaStepName.VALIDATE_STOCK.getDescription(), errorMsg, e);
 			return SagaStepResult.failure(errorMsg);
+		}
+	}
+
+	/** 포인트를 먼저 쓰고 나서 주문 금액 초과를 발견하지 않도록 미리 확인한다. */
+	private void validatePoint(CreateOrderCommand command, TimeDealInfo timeDeal) {
+		long quantity = command.orderItems().stream()
+			.mapToLong(CreateOrderCommand.OrderItemCommand::quantity).sum();
+		BigDecimal total = timeDeal.discountPrice().multiply(BigDecimal.valueOf(quantity));
+		if (command.pointUsed() != null && BigDecimal.valueOf(command.pointUsed()).compareTo(total) > 0) {
+			throw new BusinessException(OrderErrorCode.POINT_EXCEEDS_ORDER_AMOUNT);
 		}
 	}
 }

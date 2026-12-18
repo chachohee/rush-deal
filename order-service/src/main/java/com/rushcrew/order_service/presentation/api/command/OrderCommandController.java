@@ -88,7 +88,7 @@ public class OrderCommandController {
 	 * 결제 요청 API
 	 */
 	@PostMapping("/{orderId}/payment")
-	@PreAuthorize("hasAnyRole('USER', 'MASTER')")
+	@PreAuthorize("hasAnyRole('USER', 'SELLER', 'MASTER')")
 	public ApiResponse<RequestPaymentResponse> requestPayment(
 		@PathVariable UUID orderId,
 		@AuthenticationPrincipal UserDetailsImpl userDetails
@@ -103,7 +103,7 @@ public class OrderCommandController {
 	 * 구매확정 API
 	 */
 	@PostMapping("/{orderId}/confirm")
-	@PreAuthorize("hasAnyRole('USER', 'MASTER')")
+	@PreAuthorize("hasAnyRole('USER', 'SELLER', 'MASTER')")
 	public ApiResponse<ConfirmPurchaseResponse> confirmPurchase(
 		@PathVariable UUID orderId,
 		@AuthenticationPrincipal UserDetailsImpl userDetails
@@ -118,7 +118,7 @@ public class OrderCommandController {
 	 * 주문 수정 API
 	 */
 	@PutMapping("/{orderId}")
-	@PreAuthorize("hasAnyRole('USER', 'MASTER')")
+	@PreAuthorize("hasAnyRole('USER', 'SELLER', 'MASTER')")
 	public ApiResponse<UpdateOrderResponse> updateOrder(
 		@PathVariable UUID orderId,
 		@Valid @RequestBody UpdateOrderRequest request,
@@ -134,12 +134,12 @@ public class OrderCommandController {
 	 * 주문 취소 API
 	 */
 	@PostMapping("/{orderId}/cancel")
-	@PreAuthorize("hasAnyRole('USER', 'MASTER')")
+	@PreAuthorize("hasAnyRole('USER', 'SELLER', 'MASTER')")
 	public ApiResponse<CancelOrderResponse> cancelOrder(
 		@PathVariable UUID orderId,
 		@AuthenticationPrincipal UserDetailsImpl userDetails
 	) {
-		CancelOrderCommand command = CancelOrderCommand.ofAdmin(orderId, userDetails.userId(), "관리자에 의한 취소");
+		CancelOrderCommand command = CancelOrderCommand.ofUser(orderId, userDetails.userId(), "사용자 요청에 의한 취소");
 		CancelOrderResult result = cancelOrderUseCase.cancelOrder(command);
 		CancelOrderResponse response = CancelOrderResponse.from(result);
 		return ApiResponse.success(response);
@@ -149,7 +149,7 @@ public class OrderCommandController {
 	 * 주문 환불 API
 	 */
 	@PostMapping("/{orderId}/refund")
-	@PreAuthorize("hasAnyRole('USER', 'MASTER')")
+	@PreAuthorize("hasAnyRole('USER', 'SELLER', 'MASTER')")
 	public ApiResponse<RefundOrderResponse> refundOrder(
 		@PathVariable UUID orderId,
 		@AuthenticationPrincipal UserDetailsImpl userDetails,

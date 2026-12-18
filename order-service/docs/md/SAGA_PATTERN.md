@@ -86,7 +86,7 @@ Saga = T1 → T2 → (T3 실패) → C2 → C1
          ↓ 재고 예약
    [Kafka: stock.reserved]
          ↓
-   [StockReservationEventListener]
+   [SagaEventConsumer → OrderSagaEventHandler]
          ↓
    [CreateOrderStep]
          ↓
@@ -127,8 +127,11 @@ public SagaStepResult execute(SagaContext context, OrderCreationSagaData data) {
     // 3. 주문 아이템 검증
     orderItemValidator.validate(...);
     
-    // 4. 구매 제한 검증 (5개/인)
+    // 4. 구매 제한 검증 (타임딜별 1인 한도)
     purchaseLimitValidator.validate(...);
+    
+    // 5. 포인트가 주문 금액을 넘지 않는지 확인
+    validatePoint(command, timeDeal);
     
     return SagaStepResult.success();
 }
@@ -189,12 +192,11 @@ public SagaStepResult execute(SagaContext context, OrderCreationSagaData data) {
 ```json
 {
   "sagaId": "uuid",
-  "orderId": "uuid",
   "status": "PROCESSING"
 }
 ```
 
-평균 응답시간: **2.06초** ⚡
+평균 응답시간: **2.06초** (2026년 1월 100명 부하 테스트)
 
 ---
 
@@ -265,13 +267,14 @@ Step 3: RequestStockReservation ✅ (이벤트 발행)
 
 **보상 흐름**
 ```java
-// OrderCreationSagaOrchestrator.java
-private void compensateCompletedSteps(SagaInstance saga, SagaContext context, OrderCreationSagaData data) {
-    // USE_POINT가 완료되었다면 보상
-    if (saga.hasCompletedStep(SagaStepName.USE_POINT)) {
-        usePointStep.compensate(context, data);
-    }
+// SagaStateService.java — 결과를 확인하지 못한 단계도 되돌리기를 요청한다
+if (saga.hasStep(SagaStepName.REQUEST_STOCK_RESERVATION)) {
+    requestStockReservationStep.compensate(context, data);
 }
+if (saga.hasStep(SagaStepName.USE_POINT)) {
+    usePointStep.compensate(context, data);
+}
+saga.fail(reason);
 ```
 
 #### 3. UsePointStep 보상
@@ -296,44 +299,14 @@ public void compensate(SagaContext context, OrderCreationSagaData data) {
 }
 ```
 
-#### 4. 주문 자동 취소 (5분 타임아웃)
+#### 4. 주문 자동 취소 (15분 타임아웃)
 
-```
-Step 1~4: 모두 성공 ✅
-주문 상태: PENDING
-5분 경과 → PendingOrderTimeoutScheduler 동작
+주문이 만들어진 뒤 15분 안에 결제하지 않으면 `PendingOrderTimeoutScheduler`가 1분마다 찾아 취소합니다. Saga는 이미 끝난 상태라 보상이 아니라 일반 주문 취소와 같은 경로를 탑니다.
 
-→ 보상 트랜잭션 실행
-```
-
-**보상 흐름**
-```java
-// PendingOrderTimeoutScheduler.java
-@Scheduled(fixedDelay = 60_000) // 1분마다
-public void cancelTimedOutPendingOrders() {
-    Instant timeoutThreshold = Instant.now().minus(5, ChronoUnit.MINUTES);
-    
-    List<Order> timedOutOrders = orderCommandPort.findTimedOutPendingOrders(
-        OrderStatus.PENDING,
-        timeoutThreshold,
-        PageRequest.of(0, 100)
-    );
-    
-    for (Order order : timedOutOrders) {
-        CancelOrderCommand command = CancelOrderCommand.ofSystem(
-            order.getOrderId(),
-            order.getUserId(),
-            "결제 미완료로 자동 취소 (5분 타임아웃)"
-        );
-        
-        cancelOrderUseCase.cancelOrder(command);
-    }
-}
-```
-
-**보상 작업**
-1. **재고 복구**: Stock Service가 order.cancelled 이벤트 수신
-2. **포인트 환불**: User Service가 order.cancelled 이벤트 수신
+**함께 처리하는 작업**
+1. **재고 복구**: `stock.restore.requested` → timedeal-service
+2. **포인트 반환**: `point.use.cancel.requested` → user-service
+3. **알림·캐시**: `order.cancelled`
 
 ---
 
@@ -342,69 +315,25 @@ public void cancelTimedOutPendingOrders() {
 ### OrderCreationSagaOrchestrator (핵심 코드)
 
 ```java
-@Component
-@RequiredArgsConstructor
-public class OrderCreationSagaOrchestrator {
-    
-    private final ValidateStockStep validateStockStep;
-    private final UsePointStep usePointStep;
-    private final RequestStockReservationStep requestStockReservationStep;
-    private final SagaInstancePort sagaInstancePort;
-    
-    @Transactional
-    public UUID execute(CreateOrderCommand command) {
-        // 1. Saga 생성
-        SagaInstance saga = SagaInstance.create("CREATE_ORDER", command.userId());
-        sagaInstancePort.save(saga);
-        
-        // 2. Context / Data 구성
-        SagaContext context = SagaContext.builder()
-            .sagaId(saga.getSagaId())
-            .userId(command.userId())
-            .build();
-        
-        OrderCreationSagaData data = OrderCreationSagaData.builder()
-            .command(command)
-            .orderId(UUID.randomUUID())
-            .build();
-        
-        try {
-            // Step 1: ValidateStock
-            SagaStepResult validateResult = validateStockStep.execute(context, data);
-            handleStepResult(saga, validateResult);
-            saga.addStep(SagaStepName.VALIDATE_STOCK, SagaStatus.COMPLETED);
-            
-            // Step 2: UsePoint
-            SagaStepResult pointResult = usePointStep.execute(context, data);
-            handleStepResult(saga, pointResult);
-            saga.addStep(SagaStepName.USE_POINT, SagaStatus.COMPLETED);
-            
-            // Step 3: RequestStockReservation
-            SagaStepResult stockReservationResult = requestStockReservationStep.execute(context, data);
-            handleStepResult(saga, stockReservationResult);
-            saga.addStep(SagaStepName.REQUEST_STOCK_RESERVATION, SagaStatus.WAITING);
-            
-            // SagaData 저장
-            saga.saveData(data);
-            sagaInstancePort.save(saga);
-            
-            return saga.getSagaId();
-            
-        } catch (Exception e) {
-            // 보상 트랜잭션 실행
-            compensateCompletedSteps(saga, context, data);
-            throw e;
-        }
-    }
-    
-    private void compensateCompletedSteps(SagaInstance saga, SagaContext context, OrderCreationSagaData data) {
-        // USE_POINT가 완료되었다면 보상
-        if (saga.hasCompletedStep(SagaStepName.USE_POINT)) {
-            usePointStep.compensate(context, data);
-        }
+// 다른 서비스를 호출하는 동안에는 트랜잭션을 열지 않는다. 단계별 기록은 SagaStateService가 커밋한다.
+public UUID execute(CreateOrderCommand command) {
+    OrderCreationSagaData data = ...;
+    UUID sagaId = sagaStateService.start(data);               // 커밋 1: Saga RUNNING
+    SagaContext context = ...;
+    try {
+        throwIfFailed(validateStockStep.execute(context, data));
+        sagaStateService.beforeUsePoint(sagaId, data);        // 커밋 2: "포인트 쓰는 중" 기록
+        throwIfFailed(usePointStep.execute(context, data));
+        sagaStateService.requestStock(sagaId, data);          // 커밋 3: 포인트 완료 + Outbox 재고 예약 요청
+        return sagaId;
+    } catch (RuntimeException e) {
+        compensate(sagaId, e);                                // 실패하면 SagaRecoveryScheduler가 다시 시도
+        throw e;
     }
 }
 ```
+
+전체를 한 트랜잭션으로 묶으면 실패했을 때 보상 이벤트까지 함께 롤백되고, 포인트를 쓴 직후 서버가 멈추면 흔적이 남지 않아 복구할 수 없습니다. 그래서 단계마다 따로 커밋합니다.
 
 ### SagaInstance (도메인 모델)
 

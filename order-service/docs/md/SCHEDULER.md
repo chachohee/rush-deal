@@ -17,7 +17,7 @@
 
 ## 1. 스케줄러 개요
 
-Order Service는 **7개의 스케줄러**를 통해 이벤트 발행, 주문 상태 관리, 성능 최적화, 장애 복구를 자동화합니다.
+Order Service는 **스케줄러**를 통해 이벤트 발행, 주문 상태 관리, 성능 최적화, 장애 복구를 자동화합니다.
 
 | 스케줄러 | 실행 주기 | 역할 | 성공률 |
 |----------|-----------|------|--------|
@@ -27,8 +27,8 @@ Order Service는 **7개의 스케줄러**를 통해 이벤트 발행, 주문 상
 | Pending Order Timeout | 1분 | 타임아웃 주문 자동 취소 | 100% |
 | Cache Warming | 시작 시 + 6시간마다 | 인기 주문 캐시 적재 | 100% |
 | Cache Cleanup | 매일 새벽 2시 | 오래된 캐시 삭제 | 100% |
-| Auto Confirm | 1분 | 자동 구매 확정 | 100% |
-| Saga Recovery | 10분 | 타임아웃 Saga 복구 | 100% |
+| Auto Confirm | 매시 정각 | 결제 7일 뒤 자동 구매 확정 | 100% |
+| Saga Recovery | 1분 | 10분 넘게 멈춘 Saga 복구 | 100% |
 
 ---
 
@@ -149,47 +149,36 @@ public void cleanupOldEvents() {
 
 ### 3.1 Pending Order Timeout Scheduler
 
-**역할**: 5분 이상 PENDING 상태인 주문 자동 취소
+**역할**: 15분 이상 PENDING 상태인 주문 자동 취소
 
 **구현 클래스**: `PendingOrderTimeoutScheduler`
 
 ```java
-@Scheduled(fixedDelay = 60_000) // 1분마다
+@Scheduled(fixedDelay = 60_000)
 public void cancelTimedOutPendingOrders() {
-    Instant timeoutThreshold = Instant.now().minus(5, ChronoUnit.MINUTES);
-    
-    // 1. 5분 초과 PENDING 주문 조회
-    List<Order> timedOutOrders = orderCommandPort.findTimedOutPendingOrders(
-        OrderStatus.PENDING,
-        timeoutThreshold,
-        PageRequest.of(0, 100)
-    );
-    
-    // 2. 각 주문 취소 처리
-    for (Order order : timedOutOrders) {
-        CancelOrderCommand command = CancelOrderCommand.ofSystem(
-            order.getOrderId(),
-            order.getUserId(),
-            "결제 미완료로 자동 취소 (5분 타임아웃)"
-        );
-        
-        cancelOrderUseCase.cancelOrder(command);
-    }
+    Instant threshold = Instant.now().minus(timeoutMinutes, ChronoUnit.MINUTES);
+    int cancelled;
+    do {
+        // 취소한 주문은 조회 조건에서 빠지므로 항상 첫 페이지를 읽는다
+        List<Order> orders = orderCommandPort.findTimedOutPendingOrders(
+            OrderStatus.PENDING, threshold, PageRequest.of(0, BATCH_SIZE));
+        cancelled = (int) orders.stream().filter(this::cancel).count();
+    } while (cancelled > 0);
 }
 ```
 
 **설정**
 - 실행 주기: 1분
-- 타임아웃: 5분
+- 타임아웃: 15분 (`ORDER_PENDING_TIMEOUT_MINUTES`로 변경)
 - 처리 방식: 배치 처리 (100개씩)
 
 **처리 흐름**
 ```
-1. PENDING 주문 조회 (5분 초과)
+1. PENDING 주문 조회 (15분 초과)
    ↓
 2. 주문 상태 변경 (PENDING → CANCELLED)
    ↓
-3. Outbox 이벤트 저장 (order.cancelled)
+3. Outbox 이벤트 저장 (stock.restore.requested, point.use.cancel.requested, order.cancelled)
    ↓
 4. Kafka 이벤트 발행 (Outbox Scheduler가 처리)
    ↓
@@ -199,11 +188,10 @@ public void cancelTimedOutPendingOrders() {
 ```
 
 **효과**
-- 평균 취소 처리 시간: 5분 55초
 - 재고 복구율: 100%
 - 포인트 환불율: 100%
 
-**테스트 결과**
+**테스트 결과** (2026년 1월, 타임아웃이 5분이던 때)
 ```
 취소된 주문: 73건
 최소 취소 시간: 5분 54초
@@ -219,53 +207,30 @@ public void cancelTimedOutPendingOrders() {
 
 ### 3.2 Auto Confirm Scheduler
 
-**역할**: 배송 완료 후 7일 경과 시 자동 구매 확정
+**역할**: 결제 후 7일이 지난 주문 자동 구매 확정
 
-**구현 클래스**: `AutoConfirmScheduler`
+**구현 클래스**: `AutoConfirmScheduler`(실행), `AutoConfirmPurchaseBatchJob`(Spring Batch)
 
 ```java
-@Scheduled(cron = "0 * * * * ?") // 1분마다
+@Scheduled(cron = "0 0 * * * ?") // 매시 정각
 protected void executeAutoConfirmBatch() {
-    log.info("====== 자동 구매확정 배치 작업 시작 ======");
-    
-    try {
-        // Job parameters 생성 (매번 다른 파라미터로 실행되도록)
-        JobParameters params = new JobParametersBuilder()
-            .addLong("timestamp", System.currentTimeMillis())
-            .toJobParameters();
-        
-        // Job 실행
-        jobLauncher.run(autoConfirmPurchaseJob, params);
-        
-        log.info("====== 자동 구매확정 배치 작업 완료 ======");
-    } catch (Exception e) {
-        log.error("====== 자동 구매확정 배치 작업 실패 ======", e);
-    }
+    JobParameters params = new JobParametersBuilder()
+        .addLong("timestamp", System.currentTimeMillis())
+        .toJobParameters();
+    jobLauncher.run(autoConfirmPurchaseJob, params);
 }
 ```
 
 **설정**
-- 실행 주기: 1분
-- 대기 기간: 배송 완료 후 7일
-- 처리 방식: Spring Batch (1000개씩)
-
-**자동 확정 조건**
-```
-주문 상태: PAID (결제 완료)
-경과 시간: paymentCompletedAt + 7일
-고객 클레임: 없음
-```
+- 실행 주기: 매시 정각
+- 대상: `PAID`이고 자동 확정 예정 시각(결제 + 7일)이 지난 주문
+- 처리 방식: Spring Batch, 100건씩. 주문을 하나씩 잠그고 다시 확인해 그 사이 환불된 주문은 건너뜀
+- 한 건이 실패해도 나머지는 처리하고, 실패한 주문은 다음 실행 때 다시 대상이 됨
 
 **구매 확정 후 처리**
-1. **주문 상태 변경**: PAID → PURCHASE_CONFIRMED
-2. **포인트 적립**: 주문 금액의 1% 적립 (Kafka 이벤트)
-3. **판매자 정산**: 정산 대상으로 등록 (Kafka 이벤트)
-4. **리뷰 작성 알림**: 고객에게 리뷰 작성 요청
-
-**효과**
-- 자동 정산 프로세스 지원
-- 판매자 정산 속도 향상
-- 고객 편의성 증대
+1. 주문 상태 변경: PAID → PURCHASE_CONFIRMED
+2. 포인트 적립 요청: 결제 금액의 1% (`point.earn.requested`)
+3. 알림: `order.purchase.confirmed`
 
 ---
 
@@ -362,47 +327,21 @@ public void cleanupColdDataCache() {
 **구현 클래스**: `SagaRecoveryScheduler`
 
 ```java
-@Scheduled(fixedDelay = 600_000) // 10분마다
+@Scheduled(fixedDelay = 60_000)
 public void recoverTimedOutSagas() {
-    Instant timeoutThreshold = Instant.now().minus(10, ChronoUnit.MINUTES);
-    
-    // 타임아웃된 RUNNING 상태 Saga 조회
-    List<SagaInstance> timedOutSagas =
-        sagaInstancePort.findTimedOutRunningSagas(
-            SagaStatus.RUNNING,
-            timeoutThreshold,
-            SagaStepName.REQUEST_STOCK_RESERVATION
-        );
-    
-    // 각 Saga 보상 트랜잭션 실행
-    for (SagaInstance saga : timedOutSagas) {
-        sagaRecoveryService.compensateSaga(saga);
-        sagaInstancePort.save(saga);
-    }
+    sagaRecoveryService.recoverTimedOutSagas(SAGA_TIMEOUT); // 10분
 }
 ```
 
 **설정**
-- 실행 주기: 10분
-- 타임아웃: 10분
-- 대상: REQUEST_STOCK_RESERVATION 단계에서 응답 대기 중인 Saga
-
-**복구 조건**
-```
-- 상태: RUNNING
-- 생성 후 10분 초과
-- 마지막 단계: REQUEST_STOCK_RESERVATION (재고 예약 요청 후 응답 대기)
-```
+- 실행 주기: 1분, 한 번에 100개
+- 대상: 시작한 지 10분이 지나도 `RUNNING`인 Saga (어느 단계에서 멈췄든)
 
 **복구 처리**
-1. **보상 트랜잭션 실행**: 완료된 Step들에 대해 역순 보상
-2. **Saga 상태 변경**: RUNNING → FAILED
-3. **메트릭 기록**: 타임아웃 발생 기록
-
-**효과**
-- 타임아웃 Saga 자동 복구
-- 데이터 정합성 유지
-- 수동 개입 최소화
+1. Saga 행을 잠그고 이미 끝났는지 다시 확인
+2. 시작했던 단계의 되돌리기 요청 (재고 복원, 포인트 사용 취소)
+3. Saga 상태 변경: RUNNING → FAILED
+4. 복구에 실패하면 `RUNNING`으로 남겨 다음 주기에 다시 시도
 
 **상세 내용**: [Saga 패턴 문서](./SAGA_PATTERN.md) 참고
 
@@ -419,8 +358,8 @@ public void recoverTimedOutSagas() {
 | Cache Warming (Startup) | 시작 시 | 3초 | 100% | - |
 | Cache Warming (Hot Data) | 6시간마다 | 3초 | 100% | - |
 | Cache Cleanup | 매일 02:00 | 2초 | 100% | - |
-| Auto Confirm | 1분 | 5초 | 100% | 1000개 |
-| Saga Recovery | 10분 | 1초 | 100% | - |
+| Auto Confirm | 매시 정각 | 5초 | 100% | 100개 |
+| Saga Recovery | 1분 | 1초 | 100% | 100개 |
 
 ### 성능 최적화 포인트
 
@@ -435,21 +374,7 @@ public void recoverTimedOutSagas() {
 
 ### 주요 모니터링 지표
 
-#### 1. 스케줄러 실행 상태
-
-```sql
--- 최근 1시간 스케줄러 실행 로그 확인
-SELECT 
-    scheduler_name,
-    execution_time,
-    success_count,
-    failure_count
-FROM scheduler_execution_log
-WHERE executed_at >= NOW() - INTERVAL '1 hour'
-ORDER BY executed_at DESC;
-```
-
-#### 2. Outbox 이벤트 발행 현황
+#### 1. Outbox 이벤트 발행 현황
 
 ```sql
 -- PENDING 이벤트 수
@@ -466,15 +391,14 @@ WHERE status = 'PUBLISHED'
   AND created_at >= NOW() - INTERVAL '1 hour';
 ```
 
-#### 3. 주문 자동 취소 현황
+#### 2. 주문 자동 취소 현황
 
 ```sql
--- 최근 1시간 자동 취소된 주문 수
+-- 최근 1시간 취소된 주문 수 (사용자 취소 포함)
 SELECT COUNT(*) 
 FROM p_order 
 WHERE status = 'CANCELLED'
-  AND cancelled_at >= NOW() - INTERVAL '1 hour'
-  AND cancelled_reason LIKE '%자동 취소%';
+  AND cancelled_at >= NOW() - INTERVAL '1 hour';
 ```
 
 ### Grafana 대시보드
@@ -486,15 +410,6 @@ WHERE status = 'CANCELLED'
 4. **PENDING 이벤트 수** (Single Stat)
 5. **FAILED 이벤트 수** (Single Stat)
 6. **자동 취소 주문 수** (Counter)
-
-### 알림 설정
-
-**Slack 알림 조건**
-1. Outbox 이벤트 발행 실패율 > 5%
-2. FAILED 이벤트 > 100건
-3. 평균 발행 지연 > 60초
-4. 재시도 3회 초과 이벤트 발생
-5. 스케줄러 실행 실패
 
 ### 트러블슈팅
 
@@ -514,7 +429,7 @@ WHERE status = 'CANCELLED'
 
 #### 문제 2: 자동 취소가 실행되지 않음
 
-**증상**: 5분 이상 경과한 PENDING 주문이 취소되지 않음
+**증상**: 15분 이상 경과한 PENDING 주문이 취소되지 않음
 
 **원인**
 - 스케줄러 미실행
@@ -546,11 +461,11 @@ WHERE status = 'CANCELLED'
 
 ## 🎯 핵심 요약
 
-✅ **7개 스케줄러로 자동화**: 이벤트 발행, 주문 관리, 성능 최적화, 장애 복구  
+✅ **스케줄러로 자동화**: 이벤트 발행, 주문 관리, 성능 최적화, 장애 복구  
 ✅ **99.9% 이벤트 발행 성공률**: Outbox 패턴 + 자동 재시도  
 ✅ **100% 자동 취소 성공률**: 재고/포인트 복구 완벽 처리  
 ✅ **성능 최적화**: 캐시 워밍으로 조회 성능 50배 향상  
-✅ **모니터링 및 알림**: 실시간 장애 감지 및 대응
+✅ **모니터링 및 알림**: 지표로 상태 확인
 
 ---
 

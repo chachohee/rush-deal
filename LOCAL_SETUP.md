@@ -2,7 +2,7 @@
 
 ## 시스템 요구사항
 
-전체 스택(Spring Boot 서비스 10개 + 인프라 16개 컨테이너)은 가동 시 약 **6 GiB RAM**을 점유합니다.
+전체 스택(Spring Boot 서비스 10개 + 인프라 15개 컨테이너)은 가동 시 약 **6 GiB RAM**을 점유합니다.
 
 | 항목 | 최소 | 권장 |
 |---|---|---|
@@ -73,7 +73,7 @@ Gradle 빌드 → Docker 이미지 빌드 → 전체 서비스 실행까지 자�
 | 결제 | POST | `/api/v1/payments/**` |
 | 대기열 | POST / GET | `/api/v1/queues/**` |
 | 알림 | GET | `/api/v1/notifications/**` |
-| 알림 WebSocket | STOMP | `ws://localhost:8080/ws` |
+| 알림 WebSocket | STOMP | `ws://localhost:8080/api/v1/notifications/ws` |
 
 ### 회원가입 예시
 
@@ -133,9 +133,9 @@ curl -X POST http://localhost:8080/api/v1/auth/login \
 
 ## 인프라 구성
 
-- **PostgreSQL** (스키마 분리): auth_schema, user_schema, product_schema, time_deal_schema, order_schema, payment_schema, notification_schema
+- **PostgreSQL** (스키마 분리): user_schema, product_schema, time_deal_schema, order_schema, payment_schema, queue_schema, notification_schema
   - 마이그레이션은 Flyway 자동 적용 (각 서비스의 `db/migration` 디렉터리)
-- **Redis**: 서비스별 인스턴스 (auth/user/queue/order/timedeal/gateway)
+- **Redis**: 서비스별 인스턴스 5개 (auth/user/queue/order/timedeal). api-gateway는 로그아웃 토큰을 확인하려고 auth Redis를 함께 사용
 - **Kafka + Zookeeper**: 이벤트 fanout (Saga + Outbox 패턴)
 - **Elasticsearch 8.18.8 + analysis-nori**: 타임딜 한글 검색
 - **MinIO**: S3 호환 오브젝트 스토리지 (상품 이미지)
@@ -162,8 +162,8 @@ NEXT_PUBLIC_API_URL=http://localhost:8080
 ```
 
 ```bash
-pnpm install
-pnpm dev
+npm install
+npm run dev
 ```
 
 ## 테스트 후 초기화

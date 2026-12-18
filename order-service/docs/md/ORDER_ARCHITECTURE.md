@@ -162,7 +162,7 @@ Presentation → Application → Domain ← Infrastructure
 │   - 큐 토큰 검증 (Queue Service)          │
 │   - 타임딜 검증 (TimeDeal Service)        │
 │   - 주문 아이템 검증                      │
-│   - 구매 제한 검증 (5개/인)               │
+│   - 구매 제한 검증 (타임딜별)            │
 └──────────────────────────────────────────┘
         ↓
 ┌──────────────────────────────────────────┐
@@ -186,14 +186,14 @@ Presentation → Application → Domain ← Infrastructure
         ↓
 [Kafka: stock.reserved]
         ↓
-[StockReservationEventListener]
+[SagaEventConsumer → OrderSagaEventHandler]
         ↓
 [CreateOrderStep]
         ↓
 [Order 생성 완료]
 ```
 
-### 응답 시간
+### 응답 시간 (2026년 1월, 100명 부하 테스트)
 
 - **평균 응답시간**: 2.06초
 - **P95 응답시간**: 2.51초
@@ -218,14 +218,7 @@ Presentation → Application → Domain ← Infrastructure
 
 ### 보상 트랜잭션
 
-실패 시 완료된 Step들에 대해 역순으로 보상:
-
-```java
-// UsePointStep 실패 시
-if (saga.hasCompletedStep(USE_POINT)) {
-    usePointStep.compensate(context, data);
-}
-```
+실패하면 시작했던 단계를 거꾸로 되돌립니다(재고 예약 → 포인트 사용). 자세한 내용은 [Saga 패턴 문서](./SAGA_PATTERN.md)를 참고하세요.
 
 ---
 
@@ -278,7 +271,7 @@ FOR UPDATE SKIP LOCKED
 
 | 서비스 | 용도 | 주요 기능 |
 |--------|------|----------|
-| **User Service** | 포인트 관리 | 포인트 차감, 환불, 잔액 조회 |
+| **User Service** | 포인트 관리 | 포인트 사용 (취소·환불은 Kafka) |
 | **TimeDeal Service** | 재고 조회 | 타임딜 정보, 재고 정보 조회 |
 | **Queue Service** | 대기열 관리 | 큐 토큰 검증 |
 | **Payment Service** | 결제 처리 | 결제 요청, 결제 취소 |
@@ -286,7 +279,6 @@ FOR UPDATE SKIP LOCKED
 **특징**
 - ✅ 즉각적인 응답 필요
 - ✅ 트랜잭션 일관성 중요
-- ✅ Circuit Breaker 적용 (Resilience4j)
 
 ### 비동기 통신 (Kafka)
 
@@ -296,6 +288,9 @@ FOR UPDATE SKIP LOCKED
 | `stock.reserved` | 구독 | 재고 예약 완료 |
 | `order.cancelled` | 발행 | 주문 취소 알림 |
 | `order.created` | 발행 | 주문 생성 완료 |
+| `stock.confirm.requested` / `stock.restore.requested` | 발행 | 재고 판매 확정 / 복원 |
+| `point.earn.requested` / `point.refund.requested` / `point.use.cancel.requested` | 발행 | 포인트 적립 / 환불 / 사용 취소 |
+| `payment.completed` | 구독 | 주문을 결제 완료로 변경 |
 
 **특징**
 - ✅ 느슨한 결합 (Loose Coupling)
@@ -313,21 +308,21 @@ FOR UPDATE SKIP LOCKED
 ### 주문 자동 취소
 
 **PendingOrderTimeoutScheduler**가 1분마다 실행:
-- PENDING 상태 5분 이상 경과 주문 자동 취소
+- PENDING 상태 15분 이상 경과 주문 자동 취소
 - 재고 복구 및 포인트 환불 처리
 
 ### 재고 동시성 제어
 
 Stock Service에서 처리:
-- 낙관적 락 (Optimistic Lock) 사용
-- 실패 시 비관적 락 (Pessimistic Lock) 자동 전환
+- 타임딜·재고 행을 비관적 락으로 잠근 뒤 수량을 확인하고 차감
+- `@Version`(낙관적 락)은 추가 안전장치
 
 ---
 
 ## 🎯 아키텍처 핵심 원칙
 
 ✅ **확장성**: 수평 확장 가능한 Stateless 설계  
-✅ **가용성**: Circuit Breaker 및 재시도 전략  
+✅ **가용성**: 이벤트 재시도와 멈춘 Saga 자동 복구  
 ✅ **일관성**: Saga + Outbox 패턴으로 최종 일관성 보장  
 ✅ **성능**: 비동기 처리로 빠른 응답 시간  
 ✅ **관찰성**: Prometheus + Grafana 모니터링  

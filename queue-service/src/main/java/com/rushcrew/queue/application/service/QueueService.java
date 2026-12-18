@@ -13,7 +13,6 @@ import com.rushcrew.queue.domain.repository.QueuePolicyRepository;
 import com.rushcrew.queue.domain.repository.QueueRepository;
 import com.rushcrew.queue.domain.vo.TokenId;
 import com.rushcrew.queue.domain.vo.TrafficSetting;
-import com.rushcrew.queue.infrastructure.repository.RedisQueueRepository;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -59,7 +58,8 @@ public class QueueService implements QueuePort {
 
         // redis 대기열 저장소 저장 & 중복 진입 차단
         boolean isSuccess = queueRepository.register(queueToken, policy.getTimePeriod().getEndTime(),
-            policy.getTrafficSetting().getTtl(), policy.getTrafficSetting().getMaxCapacity());
+            policy.getTrafficSetting().getTtl(), policy.getTrafficSetting().getMaxCapacity(),
+            policy.isActivationAllowed(LocalDateTime.now()));
         if (!isSuccess) {
             // 이미 대기 중인 유저 — 기존 토큰을 반환하여 멱등하게 처리
             // (브라우저 새로고침이나 화면 재진입 시 중복 진입 시도가 자연스럽게 동작)
@@ -177,21 +177,20 @@ public class QueueService implements QueuePort {
     @Override
     public void exitQueue(UUID productId, String token, Long userId) {
         TokenId tokenId = extractValidQueueTokenId(token);
-        // RedisQueueRepository로 캐스팅
-        if (queueRepository instanceof RedisQueueRepository) {
-            queueRepository.removeTokenWithUserIdxKey(productId, tokenId, userId);
-        } else {
-            queueRepository.removeToken(productId, tokenId);
+
+        // 남의 토큰을 지우거나, 늦게 온 삭제 요청이 새로 받은 토큰까지 지우지 않게 한다
+        if (!queueRepository.verifyTokenOwner(productId, userId, token)) {
+            log.warn("[QUEUE] 지금 사용 중인 토큰이 아니라 퇴장 처리를 건너뜁니다: userId={}", userId);
+            return;
         }
+        queueRepository.removeTokenWithUserIdxKey(productId, tokenId, userId);
     }
 
-    /**
-     * 토큰 유효성 검증 (활성화 여부)
-     */
     @Override
     public boolean validateActivatedQueueToken(UUID productId, String token, Long userId, String role) {
         TokenId tokenId = extractValidQueueTokenId(token);
-        return queueRepository.isActivatedToken(productId, tokenId);
+        return queueRepository.verifyTokenOwner(productId, userId, token)
+            && queueRepository.isActivatedToken(productId, tokenId);
     }
 
     /**

@@ -32,19 +32,19 @@ public class TrafficSetting {
             throw new IllegalArgumentException("최대 활성 허용 인원은 1명 이상이어야 합니다.");
         }
 
-        if (maxCapacity < limitSize) {
-            throw new IllegalArgumentException("진입 허용 인원은 최대 허용 인원을 초과할 수 없습니다.");
+        if (limitSize == null || limitSize <= 0) {
+            throw new IllegalArgumentException("진입 허용 인원은 1명 이상이어야 합니다.");
         }
 
-        if (limitSize <= 0) {
-            throw new IllegalArgumentException("진입 허용 인원은 1명 이상이어야 합니다.");
+        if (maxCapacity < limitSize) {
+            throw new IllegalArgumentException("진입 허용 인원은 최대 허용 인원을 초과할 수 없습니다.");
         }
 
         if (queueGap == null || queueGap <= 0) {
             throw new IllegalArgumentException("활성 체크 주기는 1초 이상이어야 합니다.");
         }
 
-        if (ttl == null || ttl <= 60) {
+        if (ttl == null || ttl < 60) {
             throw new IllegalArgumentException("TTL은 최소 60초 이상이어야 합니다.");
         }
         this.maxCapacity = maxCapacity;

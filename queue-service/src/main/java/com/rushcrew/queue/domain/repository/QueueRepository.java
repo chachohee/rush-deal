@@ -13,7 +13,11 @@ public interface QueueRepository {
      * Score에 타임스탬프를 사용하는 구조 (선착순 진입 순서 보장)
      * 진입 정책(Fast Track) : 현재 활성(Active) 상태인 토큰 수가 maxCapacity 미만이면 곧바로 활성열로 추가
      */
-    boolean register(QueueToken token, LocalDateTime dealEndTime, Integer activeTtl, Integer maxCapacity);
+    /**
+     * @param immediateEntryAllowed 자리가 있을 때 기다리지 않고 바로 활성열로 들여보내도 되는지
+     */
+    boolean register(QueueToken token, LocalDateTime dealEndTime, Integer activeTtl, Integer maxCapacity,
+        boolean immediateEntryAllowed);
 
     /**
      * 토큰 활성화 (대기열 -> 활성열)
@@ -102,6 +106,8 @@ public interface QueueRepository {
      * @return
      */
     boolean isSoldOut(UUID productId);
+
+    void clearSoldOut(UUID productId);
 
     /**
      * USER_INDEX_KEY 에서 기존 발급된 토큰 조회 (재진입 시 사용)

@@ -100,10 +100,7 @@ public class QueuePolicyService implements QueuePolicyPort {
     @Transactional
     public QueuePolicyQueryResponse updateQueuePolicy(UpdatePolicyCommand command, UUID policyId, Long userId) {
         QueuePolicy queuePolicy = getQueuePolicy(policyId);
-        queuePolicy.update(command.timeDealName(),
-            command.status(),
-            command.timePeriod(),
-            command.trafficSetting());
+        command.applyTo(queuePolicy);
         return QueuePolicyQueryResponse.from(queuePolicy);
     }
 

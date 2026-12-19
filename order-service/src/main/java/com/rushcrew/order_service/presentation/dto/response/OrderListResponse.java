@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.presentation.dto.response;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -16,7 +15,7 @@ import lombok.Getter;
 public class OrderListResponse {
 	private UUID orderId;
 	private String orderStatus;
-	private BigDecimal finalAmount;
+	private Long finalAmount;
 	private Instant orderedAt;
 	private Integer itemCount;
 	private String firstProductName; // 첫 번째 상품명

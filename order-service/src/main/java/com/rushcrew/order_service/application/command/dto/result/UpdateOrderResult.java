@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.application.command.dto.result;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,8 +11,8 @@ public record UpdateOrderResult(
 	String orderStatus,
 	ShippingInfoResult shippingInfo,
 	Long pointUsed,
-	BigDecimal totalAmount,
-	BigDecimal finalAmount,
+	Long totalAmount,
+	Long finalAmount,
 	Instant updatedAt
 ) {
 	@Builder

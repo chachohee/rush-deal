@@ -44,14 +44,13 @@ public class OrderItem extends BaseEntity {
 	@Column(nullable = false)
 	private Long quantity;
 
-	@Column(precision = 12, scale = 2)
-	private BigDecimal unitPrice; // 상품 원가
+	private Long unitPrice; // 상품 원가
 
-	@Column(nullable = false, precision = 12, scale = 2)
-	private BigDecimal discountPrice; // 타임딜 할인가 (실제 판매가)
+	@Column(nullable = false)
+	private Long discountPrice; // 타임딜 할인가 (실제 판매가)
 
-	@Column(nullable = false, precision = 12, scale = 2)
-	private BigDecimal subtotal;
+	@Column(nullable = false)
+	private Long subtotal;
 
 	// @Column(nullable = false)
 	// private UUID timeDealId;
@@ -68,21 +67,21 @@ public class OrderItem extends BaseEntity {
 	public static OrderItem create(
 		UUID timeDealStockId,
 		Long quantity,
-		BigDecimal discountPrice,
+		Long discountPrice,
 		ProductSnapshot productSnapshot
 	) {
 		if (quantity == null || quantity <= 0) {
 			throw new IllegalArgumentException("수량은 1개 이상이어야 합니다.");
 		}
-		if (discountPrice == null || discountPrice.compareTo(BigDecimal.ZERO) < 0) {
+		if (discountPrice == null || discountPrice < 0L) {
 			throw new IllegalArgumentException("할인가는 0 이상이어야 합니다.");
 		}
 		if (productSnapshot == null) {
 			throw new IllegalArgumentException("상품 스냅샷은 필수입니다.");
 		}
 
-		BigDecimal unitPrice = productSnapshot.originalPrice();
-		BigDecimal subtotal = discountPrice.multiply(BigDecimal.valueOf(quantity));
+		Long unitPrice = productSnapshot.originalPrice();
+		Long subtotal = Math.multiplyExact(discountPrice, quantity);
 
 		return OrderItem.builder()
 			.orderItemId(UUID.randomUUID())
@@ -110,23 +109,22 @@ public class OrderItem extends BaseEntity {
 
 	// 할인율
 	public BigDecimal getDiscountRate() {
-		if (unitPrice == null || unitPrice.compareTo(BigDecimal.ZERO) == 0) {
+		if (unitPrice == null || unitPrice == 0L) {
 			return BigDecimal.ZERO;
 		}
 		// (원가 - 할인가) / 원가 x 100
-		BigDecimal discount = unitPrice.subtract(discountPrice);
-		return discount
-			.divide(unitPrice, 2, RoundingMode.HALF_UP)
+		return BigDecimal.valueOf(unitPrice - discountPrice)
+			.divide(BigDecimal.valueOf(unitPrice), 2, RoundingMode.HALF_UP)
 			.multiply(BigDecimal.valueOf(100));
 	}
 
 	// 할인 금액
-	public BigDecimal getTotalDiscount() {
+	public Long getTotalDiscount() {
 		if (unitPrice == null) {
-			return BigDecimal.ZERO;
+			return 0L;
 		}
 		// (원가 - 할인가) x 수량
-		return unitPrice.subtract(discountPrice).multiply(BigDecimal.valueOf(quantity));
+		return Math.multiplyExact(unitPrice - discountPrice, quantity);
 	}
 
 }

@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.application.port.dto;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 import lombok.Builder;
@@ -24,7 +23,7 @@ public class TimeDealStockDetail {
 	private UUID productId;
 	private String productName;
 	private String productDescription;
-	private BigDecimal productPrice; // 원가
+	private Long productPrice; // 원가
 	private String category;
 
 	// 옵션 정보

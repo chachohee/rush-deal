@@ -1,6 +1,5 @@
 package com.rushcrew.timedeal.application.result;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 import com.rushcrew.timedeal.domain.vo.TimeDealStatus;
@@ -13,14 +12,14 @@ public class TimeDealForOrderResult {
 	private final UUID timeDealId;
 	private final String title;
 	private final TimeDealStatus status;
-	private final BigDecimal discountPrice;
+	private final Long discountPrice;
 	private final Long limitQuantity;
 
 	public TimeDealForOrderResult(
 		UUID timeDealId,
 		String title,
 		TimeDealStatus status,
-		BigDecimal discountPrice,
+		Long discountPrice,
 		Long limitQuantity
 	) {
 		this.timeDealId = timeDealId;

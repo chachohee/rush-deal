@@ -48,7 +48,6 @@ import com.rushcrew.order_service.infrastructure.scheduler.PendingOrderTimeoutSc
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -112,10 +111,10 @@ class OrderFlowIntegrationTest extends IntegrationTestBase {
 		ProductSnapshot snapshot = ProductSnapshot.builder()
 			.timeDealStockId(stockId.toString()).productId(UUID.randomUUID().toString())
 			.timeDealId(timeDealId.toString()).timeDealTitle("신발 타임딜").sellerId("1")
-			.originalPrice(new BigDecimal("10000")).build();
+			.originalPrice(10000L).build();
 		Order order = Order.create(
 			UUID.randomUUID(), USER,
-			List.of(OrderItem.create(stockId, 1L, new BigDecimal("10000"), snapshot)),
+			List.of(OrderItem.create(stockId, 1L, 10000L, snapshot)),
 			pointUsed,
 			ShippingInfo.create("홍길동", "01012345678", "12345", "서울", "101호", null));
 		order.assignSagaId(UUID.randomUUID());
@@ -160,7 +159,7 @@ class OrderFlowIntegrationTest extends IntegrationTestBase {
 		when(queueClient.validateToken(anyString(), anyString(), any(), anyString()))
 			.thenReturn(ApiResponse.success(true));
 		when(timeDealClient.getTimeDeal(timeDealId.toString())).thenReturn(new TimeDealResponse(
-			timeDealId.toString(), "신발 타임딜", "IN_PROGRESS", new BigDecimal("10000"), limit));
+			timeDealId.toString(), "신발 타임딜", "IN_PROGRESS", 10000L, limit));
 	}
 
 	private SagaStatus sagaStatus(UUID sagaId) {
@@ -186,7 +185,7 @@ class OrderFlowIntegrationTest extends IntegrationTestBase {
 	void requestPayment_keepsPending() {
 		Order order = order(0);
 		when(paymentClient.requestPayment(any())).thenReturn(
-			new PaymentPrepareResponse(UUID.randomUUID(), "portone-1", new BigDecimal("10000"), "결제요청"));
+			new PaymentPrepareResponse(UUID.randomUUID(), "portone-1", 10000L, "결제요청"));
 
 		RequestPaymentResult result = requestPaymentService.requestPayment(
 			RequestPaymentCommand.of(order.getOrderId(), USER));
@@ -357,7 +356,7 @@ class OrderFlowIntegrationTest extends IntegrationTestBase {
 			.untilAsserted(() -> assertThat(sagaStatus(sagaId)).isEqualTo(SagaStatus.COMPLETED));
 		UUID orderId = sagaQueryService.getSaga(sagaId, USER, "USER").orderId();
 		var detail = orderQueryService.getOrderDetail(orderId, USER, "USER");
-		assertThat(detail.getFinalAmount()).isEqualByComparingTo("9500");
+		assertThat(detail.getFinalAmount()).isEqualTo(9500L);
 		assertThat(detail.getOrderItems().get(0).productName()).isEqualTo("신발 타임딜");
 		assertThatThrownBy(() -> sagaQueryService.getSaga(sagaId, 999L, "USER"))
 			.isInstanceOf(BusinessException.class);

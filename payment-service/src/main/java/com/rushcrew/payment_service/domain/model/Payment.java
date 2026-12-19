@@ -7,7 +7,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -24,7 +23,7 @@ public class Payment extends BaseEntity {
     private UUID orderId;
 
     @Column(nullable = false)
-    private BigDecimal amount;
+    private Long amount;
 
     @Column(name = "portone_payment_id")
     private String portonePaymentId;
@@ -36,7 +35,7 @@ public class Payment extends BaseEntity {
     /** payment.completed 이벤트를 보낸 시각. null이면 아직 보내지 못한 것이다. */
     private Instant completedEventSentAt;
 
-    public static Payment create(UUID orderId, BigDecimal amount, String portonePaymentId) {
+    public static Payment create(UUID orderId, Long amount, String portonePaymentId) {
         Payment payment = new Payment();
 
         payment.orderId = orderId;
@@ -70,10 +69,7 @@ public class Payment extends BaseEntity {
         }
     }
     private boolean verifyAmount(Long amount) {
-        if (amount == null || this.amount.compareTo(BigDecimal.valueOf(amount)) != 0) {
-            return false;
-        }
-        return true;
+        return this.amount.equals(amount);
     }
     public boolean verifyCurrency(String currency) {
         if (!"KRW".equals(currency)) {

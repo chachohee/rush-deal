@@ -7,7 +7,6 @@ import com.rushcrew.payment_service.domain.model.Payment;
 import com.rushcrew.payment_service.domain.repository.PaymentRepository;
 import com.rushcrew.payment_service.domain.vo.PaymentStatus;
 import com.rushcrew.payment_service.infrastructure.repository.PaymentJpaRepository;
-import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +23,7 @@ class PaymentDomainIntegrationTest extends IntegrationTestBase {
         jpaRepository.deleteAll();
     }
 
-    private Payment savedPending(BigDecimal amount) {
+    private Payment savedPending(Long amount) {
         return paymentRepository.save(Payment.create(
             UUID.randomUUID(), amount, UUID.randomUUID().toString()));
     }
@@ -32,7 +31,7 @@ class PaymentDomainIntegrationTest extends IntegrationTestBase {
     @Test
     @DisplayName("Payment.create는 PENDING 상태로 시작한다")
     void create_startsAsPending() {
-        Payment p = savedPending(new BigDecimal("50000"));
+        Payment p = savedPending(50000L);
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.PENDING);
         assertThat(p.getPaymentId()).isNotNull();
     }
@@ -40,7 +39,7 @@ class PaymentDomainIntegrationTest extends IntegrationTestBase {
     @Test
     @DisplayName("completePayment는 PENDING → PAID 전이만 허용한다")
     void complete_transitionsToPaid() {
-        Payment p = savedPending(new BigDecimal("50000"));
+        Payment p = savedPending(50000L);
 
         p.completePayment();
 
@@ -54,7 +53,7 @@ class PaymentDomainIntegrationTest extends IntegrationTestBase {
     @Test
     @DisplayName("cancelPayment는 PAID → CANCELLED 전이만 허용한다")
     void cancel_requiresPaid() {
-        Payment p = savedPending(new BigDecimal("50000"));
+        Payment p = savedPending(50000L);
 
         assertThatThrownBy(p::cancelPayment)
             .isInstanceOf(IllegalArgumentException.class)
@@ -71,12 +70,12 @@ class PaymentDomainIntegrationTest extends IntegrationTestBase {
     void findByOrderId_returnsSaved() {
         UUID orderId = UUID.randomUUID();
         Payment created = paymentRepository.save(Payment.create(
-            orderId, new BigDecimal("30000"), UUID.randomUUID().toString()));
+            orderId, 30000L, UUID.randomUUID().toString()));
 
         Payment found = paymentRepository.findByOrderId(orderId).orElseThrow();
 
         assertThat(found.getPaymentId()).isEqualTo(created.getPaymentId());
-        assertThat(found.getAmount()).isEqualByComparingTo("30000");
+        assertThat(found.getAmount()).isEqualTo(30000L);
     }
 
     @Test
@@ -84,7 +83,7 @@ class PaymentDomainIntegrationTest extends IntegrationTestBase {
     void findByPortone_lookupKey() {
         String portoneId = "portone-" + UUID.randomUUID();
         paymentRepository.save(Payment.create(
-            UUID.randomUUID(), new BigDecimal("99000"), portoneId));
+            UUID.randomUUID(), 99000L, portoneId));
 
         assertThat(paymentRepository.findByPortonePaymentId(portoneId)).isPresent();
         assertThat(paymentRepository.findByPortonePaymentId("not-existing")).isEmpty();
@@ -93,7 +92,7 @@ class PaymentDomainIntegrationTest extends IntegrationTestBase {
     @Test
     @DisplayName("verifyPaymentOrThrow: 금액과 통화가 다르면 예외")
     void verifyPayment_mismatch_throws() {
-        Payment p = savedPending(new BigDecimal("50000"));
+        Payment p = savedPending(50000L);
 
         assertThatThrownBy(() -> p.verifyPaymentOrThrow(50000L, "USD"))
             .isInstanceOf(IllegalArgumentException.class);

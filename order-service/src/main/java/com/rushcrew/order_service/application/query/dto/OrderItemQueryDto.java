@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.application.query.dto;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 import lombok.Builder;
@@ -11,7 +10,7 @@ public record OrderItemQueryDto(
 	String productName,
 	String optionName,
 	Long quantity,
-	BigDecimal unitPrice,
-	BigDecimal discountPrice,
-	BigDecimal subtotal
+	Long unitPrice,
+	Long discountPrice,
+	Long subtotal
 ) {}

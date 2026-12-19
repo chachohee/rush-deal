@@ -1,7 +1,6 @@
 package com.rushcrew.order_service.domain.vo;
 
 import java.io.Serializable;
-import java.math.BigDecimal;
 import java.util.UUID;
 
 import lombok.Builder;
@@ -16,7 +15,7 @@ public record ProductSnapshot(
 	String optionName,
 	String sellerId,
 	String sellerName,
-	BigDecimal originalPrice,
+	Long originalPrice,
 	String timeDealId,
 	String timeDealTitle,
 	Integer discountRate,

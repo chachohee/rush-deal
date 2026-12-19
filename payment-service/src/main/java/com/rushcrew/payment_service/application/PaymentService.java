@@ -47,8 +47,8 @@ public class PaymentService {
         if (!PAYABLE_ORDER_STATUS.equals(order.orderStatus())) {
             throw new BusinessException(PaymentErrorCode.ORDER_NOT_PAYABLE);
         }
-        if (order.finalAmount() == null || order.finalAmount().signum() <= 0
-                || order.finalAmount().compareTo(command.totalAmount()) != 0) {
+        if (order.finalAmount() == null || order.finalAmount() <= 0
+                || !order.finalAmount().equals(command.totalAmount())) {
             throw new BusinessException(PaymentErrorCode.AMOUNT_MISMATCH);
         }
         return paymentStateService.prepare(command.orderId(), command.totalAmount());

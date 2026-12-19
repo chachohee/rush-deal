@@ -2,13 +2,12 @@ package com.rushcrew.payment_service.application.result;
 
 import com.rushcrew.payment_service.domain.model.Payment;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 public record PaymentResult(
         UUID paymentId,
         UUID orderId,
-        BigDecimal totalAmount,
+        Long totalAmount,
         String status
 ) {
     public static PaymentResult from(Payment payment) {

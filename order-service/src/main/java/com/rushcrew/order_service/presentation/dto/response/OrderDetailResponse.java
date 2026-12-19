@@ -20,9 +20,9 @@ public class OrderDetailResponse {
 	private UUID orderId;
 	private Long userId;
 	private String orderStatus;
-	private BigDecimal totalAmount;
+	private Long totalAmount;
 	private Long pointUsed;
-	private BigDecimal finalAmount;
+	private Long finalAmount;
 	private Instant orderedAt;
 	private Instant paymentCompletedAt;
 	private Instant purchaseConfirmedAt;
@@ -63,9 +63,9 @@ public class OrderDetailResponse {
 		private String productName;
 		private String optionName;
 		private Long quantity;
-		private BigDecimal unitPrice;
-		private BigDecimal discountPrice;
-		private BigDecimal subtotal;
+		private Long unitPrice;
+		private Long discountPrice;
+		private Long subtotal;
 		private BigDecimal discountRate;
 
 		public static OrderItemResponse from(Object item) {

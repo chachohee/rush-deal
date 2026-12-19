@@ -28,7 +28,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -80,8 +79,8 @@ public class TimeDealStock extends BaseEntity {
     @Column(nullable = false)
     private Long version;
 
-    @Column(name = "original_price", precision = 12, scale = 2)
-    private BigDecimal originalPrice;
+    @Column(name = "original_price")
+    private Long originalPrice;
 
 	@OneToMany(mappedBy = "timeDealStock", fetch = FetchType.LAZY,
 		cascade = {CascadeType.PERSIST, CascadeType.MERGE})
@@ -89,7 +88,7 @@ public class TimeDealStock extends BaseEntity {
 	private List<StockLog> stockLogs = new ArrayList<>();
 
     public static TimeDealStock create(CreateStockCommand command,
-        TimeDealProduct timeDealProduct, BigDecimal originalPrice) {
+        TimeDealProduct timeDealProduct, Long originalPrice) {
         TimeDealStock stock = TimeDealStock.builder()
             .timeDealProduct(timeDealProduct)
             .timeDealId(timeDealProduct.getTimeDeal().getId())

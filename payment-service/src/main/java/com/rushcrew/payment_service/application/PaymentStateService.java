@@ -19,7 +19,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -43,13 +42,13 @@ public class PaymentStateService {
      * (누를 때마다 새 결제를 만들면 한 주문이 두 번 결제될 수 있다)
      */
     @Transactional
-    public PaymentPrepareResult prepare(UUID orderId, BigDecimal amount) {
+    public PaymentPrepareResult prepare(UUID orderId, Long amount) {
         List<Payment> payments = paymentRepository.findAllByOrderIdForUpdate(orderId);
         if (payments.stream().anyMatch(p -> p.getStatus().isPaid())) {
             throw new BusinessException(PaymentErrorCode.ALREADY_PAID);
         }
         Payment payment = payments.stream()
-                .filter(p -> p.getStatus().isPending() && p.getAmount().compareTo(amount) == 0)
+                .filter(p -> p.getStatus().isPending() && p.getAmount().equals(amount))
                 .findFirst()
                 .orElseGet(() -> paymentRepository.save(
                         Payment.create(orderId, amount, UUID.randomUUID().toString())));

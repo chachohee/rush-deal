@@ -73,7 +73,7 @@ public class RefundOrderService implements RefundOrderUseCase {
 
 		// 결제 취소. 실패하면 예외가 나서 주문은 PAID로 남는다. 결제 서비스는 여러 번 호출해도 한 번만 취소한다.
 		// 포인트로 전액을 낸 주문은 취소할 결제가 없다.
-		if (order.getFinalAmount().signum() > 0) {
+		if (order.getFinalAmount() > 0) {
 			paymentPort.cancelPayment(order.getOrderId(), reason);
 		}
 

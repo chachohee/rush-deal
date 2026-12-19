@@ -28,7 +28,6 @@ import io.portone.sdk.server.payment.CancelPaymentResponse;
 import io.portone.sdk.server.payment.PaidPayment;
 import io.portone.sdk.server.payment.PaymentAmount;
 import io.portone.sdk.server.payment.PaymentClient;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -43,7 +42,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 class PaymentFlowIntegrationTest extends IntegrationTestBase {
 
-    private static final BigDecimal AMOUNT = new BigDecimal("30000");
+    private static final Long AMOUNT = 30000L;
 
     @Autowired PaymentService paymentService;
     @Autowired PaymentJpaRepository paymentRepository;

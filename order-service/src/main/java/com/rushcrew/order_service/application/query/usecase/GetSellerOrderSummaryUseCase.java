@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.application.query.usecase;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
@@ -23,15 +22,11 @@ public class GetSellerOrderSummaryUseCase {
 		Instant since = Instant.now().minus(7, ChronoUnit.DAYS);
 
 		long totalOrders = nullSafeLong(orderJpaRepository.countSellerPaidOrders(sellerId));
-		BigDecimal totalRevenue = nullSafe(orderJpaRepository.sumSellerRevenue(sellerId));
+		long totalRevenue = nullSafeLong(orderJpaRepository.sumSellerRevenue(sellerId));
 		long ordersLast7 = nullSafeLong(orderJpaRepository.countSellerOrdersSince(sellerId, since));
-		BigDecimal revenueLast7 = nullSafe(orderJpaRepository.sumSellerRevenueSince(sellerId, since));
+		long revenueLast7 = nullSafeLong(orderJpaRepository.sumSellerRevenueSince(sellerId, since));
 
 		return new SellerOrderSummary(totalOrders, totalRevenue, ordersLast7, revenueLast7);
-	}
-
-	private BigDecimal nullSafe(BigDecimal value) {
-		return value != null ? value : BigDecimal.ZERO;
 	}
 
 	private long nullSafeLong(Long value) {

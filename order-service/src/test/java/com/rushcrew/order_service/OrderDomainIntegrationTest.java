@@ -12,7 +12,6 @@ import com.rushcrew.order_service.infrastructure.persistence.order.OrderJpaRepos
 import com.rushcrew.order_service.infrastructure.persistence.outbox.entity.OutboxEventEntity;
 import com.rushcrew.order_service.infrastructure.persistence.outbox.entity.OutboxEventEntity.OutboxStatus;
 import com.rushcrew.order_service.infrastructure.persistence.outbox.repository.OutboxEventJpaRepository;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -43,14 +42,14 @@ class OrderDomainIntegrationTest extends IntegrationTestBase {
             .optionName("260 / WHITE")
             .sellerId("1")
             .sellerName("나이키")
-            .originalPrice(new BigDecimal("120000"))
+            .originalPrice(120000L)
             .timeDealId(UUID.randomUUID().toString())
             .timeDealTitle("타임딜")
             .discountRate(20)
             .category("SHOES")
             .build();
         OrderItem item = OrderItem.create(
-            UUID.randomUUID(), 2L, new BigDecimal("96000"), snapshot);
+            UUID.randomUUID(), 2L, 96000L, snapshot);
         return Order.create(UUID.randomUUID(), userId, List.of(item), 0L, shipping);
     }
 
@@ -60,7 +59,7 @@ class OrderDomainIntegrationTest extends IntegrationTestBase {
         Order o = sampleOrder(1L);
 
         assertThat(o.getStatus()).isEqualTo(OrderStatus.PENDING);
-        assertThat(o.getAmount().getTotalAmount()).isEqualByComparingTo("192000"); // 96000 * 2
+        assertThat(o.getAmount().getTotalAmount()).isEqualTo(192000L); // 96000 * 2
         assertThat(o.getOrderItems()).hasSize(1);
     }
 

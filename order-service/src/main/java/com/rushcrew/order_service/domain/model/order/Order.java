@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.domain.model.order;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -91,9 +90,9 @@ public class Order extends BaseEntity {
 		Long pointUsed,
 		ShippingInfo shippingInfo
 	) {
-		BigDecimal totalAmount = orderItems.stream()
-			.map(OrderItem::getSubtotal)
-			.reduce(BigDecimal.ZERO, BigDecimal::add);
+		long totalAmount = orderItems.stream()
+			.mapToLong(OrderItem::getSubtotal)
+			.reduce(0L, Math::addExact);
 
 		OrderAmount amount = OrderAmount.create(totalAmount, pointUsed);
 
@@ -281,7 +280,7 @@ public class Order extends BaseEntity {
 	//         편의 메서드 (OrderAmount 위임)
 	// ============================================
 
-	public BigDecimal getTotalAmount() {
+	public Long getTotalAmount() {
 		return amount.getTotalAmount();
 	}
 
@@ -289,7 +288,7 @@ public class Order extends BaseEntity {
 		return amount.getPointUsed();
 	}
 
-	public BigDecimal getFinalAmount() {
+	public Long getFinalAmount() {
 		return amount.getFinalAmount();
 	}
 }

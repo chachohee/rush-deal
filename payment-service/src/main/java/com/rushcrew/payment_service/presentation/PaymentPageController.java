@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 @Controller
@@ -29,7 +28,7 @@ public class PaymentPageController {
             Model model
     ) {
         OrderResponse order = orderClient.getOrder(orderId).data();
-        BigDecimal amount = order.finalAmount();
+        Long amount = order.finalAmount();
 
         model.addAttribute("orderId", orderId);
         model.addAttribute("amount", amount);

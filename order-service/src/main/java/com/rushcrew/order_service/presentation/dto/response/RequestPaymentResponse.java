@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.presentation.dto.response;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 import com.rushcrew.order_service.application.command.dto.result.RequestPaymentResult;
@@ -8,7 +7,7 @@ import com.rushcrew.order_service.application.command.dto.result.RequestPaymentR
 public record RequestPaymentResponse(
 	UUID orderId,
 	String orderStatus,
-	BigDecimal paymentAmount,
+	Long paymentAmount,
 	UUID paymentId,
 	String portOnePaymentId,
 	String message

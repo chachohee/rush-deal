@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.application.query.dto;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,9 +18,9 @@ public class OrderDetailDto {
 	private UUID orderId;
 	private Long userId;
 	private String orderStatus;
-	private BigDecimal totalAmount;
+	private Long totalAmount;
 	private Long pointUsed;
-	private BigDecimal finalAmount;
+	private Long finalAmount;
 	private Instant orderedAt;
 	private Instant paymentCompletedAt;
 	private Instant purchaseConfirmedAt;
@@ -35,9 +34,9 @@ public class OrderDetailDto {
 		@JsonProperty("orderId") UUID orderId,
 		@JsonProperty("userId") Long userId,
 		@JsonProperty("orderStatus") String orderStatus,
-		@JsonProperty("totalAmount") BigDecimal totalAmount,
+		@JsonProperty("totalAmount") Long totalAmount,
 		@JsonProperty("pointUsed") Long pointUsed,
-		@JsonProperty("finalAmount") BigDecimal finalAmount,
+		@JsonProperty("finalAmount") Long finalAmount,
 		@JsonProperty("orderedAt") Instant orderedAt,
 		@JsonProperty("paymentCompletedAt") Instant paymentCompletedAt,
 		@JsonProperty("purchaseConfirmedAt") Instant purchaseConfirmedAt,

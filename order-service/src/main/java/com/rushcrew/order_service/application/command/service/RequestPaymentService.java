@@ -45,7 +45,7 @@ public class RequestPaymentService implements RequestPaymentUseCase {
 			throw new BusinessException(OrderErrorCode.ORDER_CANNOT_PAY);
 		}
 
-		if (order.getFinalAmount().signum() == 0) {
+		if (order.getFinalAmount() == 0) {
 			if (!completePaymentService.completePayment(order.getOrderId())) {
 				throw new BusinessException(OrderErrorCode.ORDER_CANNOT_PAY);
 			}

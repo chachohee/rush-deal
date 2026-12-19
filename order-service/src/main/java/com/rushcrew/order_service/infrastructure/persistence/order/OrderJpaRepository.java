@@ -126,13 +126,13 @@ public interface OrderJpaRepository extends JpaRepository<Order, UUID> {
 	Long countSellerPaidOrders(@Param("sellerId") Long sellerId);
 
 	@Query(value = """
-		SELECT COALESCE(SUM(oi.subtotal), 0)
+		SELECT CAST(COALESCE(SUM(oi.subtotal), 0) AS BIGINT)
 		FROM order_schema.p_order o
 		JOIN order_schema.p_order_item oi ON oi.order_id = o.order_id
 		WHERE oi.product_snapshot ->> 'sellerId' = CAST(:sellerId AS TEXT)
 		  AND o.status IN ('PAID', 'PURCHASE_CONFIRMED')
 	""", nativeQuery = true)
-	java.math.BigDecimal sumSellerRevenue(@Param("sellerId") Long sellerId);
+	Long sumSellerRevenue(@Param("sellerId") Long sellerId);
 
 	@Query(value = """
 		SELECT COUNT(DISTINCT o.order_id)
@@ -145,12 +145,12 @@ public interface OrderJpaRepository extends JpaRepository<Order, UUID> {
 	Long countSellerOrdersSince(@Param("sellerId") Long sellerId, @Param("since") Instant since);
 
 	@Query(value = """
-		SELECT COALESCE(SUM(oi.subtotal), 0)
+		SELECT CAST(COALESCE(SUM(oi.subtotal), 0) AS BIGINT)
 		FROM order_schema.p_order o
 		JOIN order_schema.p_order_item oi ON oi.order_id = o.order_id
 		WHERE oi.product_snapshot ->> 'sellerId' = CAST(:sellerId AS TEXT)
 		  AND o.status IN ('PAID', 'PURCHASE_CONFIRMED')
 		  AND o.ordered_at >= :since
 	""", nativeQuery = true)
-	java.math.BigDecimal sumSellerRevenueSince(@Param("sellerId") Long sellerId, @Param("since") Instant since);
+	Long sumSellerRevenueSince(@Param("sellerId") Long sellerId, @Param("since") Instant since);
 }

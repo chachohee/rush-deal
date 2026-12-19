@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.infrastructure.client.payment;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -24,7 +23,7 @@ public class PaymentAdapter implements PaymentPort {
 	private final PaymentFeignClient paymentFeignClient;
 
 	@Override
-	public PreparedPayment preparePayment(UUID orderId, BigDecimal amount) {
+	public PreparedPayment preparePayment(UUID orderId, Long amount) {
 		try {
 			PaymentPrepareResponse response = paymentFeignClient.requestPayment(
 				PaymentRequest.builder().orderId(orderId).totalAmount(amount).build());

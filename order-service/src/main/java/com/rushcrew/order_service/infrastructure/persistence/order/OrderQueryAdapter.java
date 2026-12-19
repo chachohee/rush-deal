@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.infrastructure.persistence.order;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -92,9 +91,9 @@ public class OrderQueryAdapter implements OrderQueryPort {
 				.productName((String) row[22])
 				.optionName((String) row[23])
 				.quantity(((Number) row[18]).longValue())
-				.unitPrice(row[19] != null ? (BigDecimal) row[19] : null)
-				.discountPrice(row[20] != null ? (BigDecimal) row[20] : BigDecimal.ZERO)
-				.subtotal(row[21] != null ? (BigDecimal) row[21] : BigDecimal.ZERO)
+				.unitPrice(row[19] != null ? ((Number) row[19]).longValue() : null)
+				.discountPrice(row[20] != null ? ((Number) row[20]).longValue() : 0L)
+				.subtotal(row[21] != null ? ((Number) row[21]).longValue() : 0L)
 				.build())
 			.toList();
 
@@ -102,9 +101,9 @@ public class OrderQueryAdapter implements OrderQueryPort {
 			.orderId(UUID.fromString(first[0].toString()))
 			.userId(((Number) first[1]).longValue())
 			.orderStatus((String) first[2])
-			.totalAmount((BigDecimal) first[3])
+			.totalAmount(((Number) first[3]).longValue())
 			.pointUsed(((Number) first[4]).longValue())
-			.finalAmount((BigDecimal) first[5])
+			.finalAmount(((Number) first[5]).longValue())
 			.orderedAt((Instant) first[6])
 			.paymentCompletedAt(first[7] != null ? (Instant) first[7] : null)
 			.purchaseConfirmedAt(first[8] != null ? (Instant) first[8] : null)
@@ -162,7 +161,7 @@ public class OrderQueryAdapter implements OrderQueryPort {
 			.map(row -> OrderListDto.builder()
 				.orderId(UUID.fromString(row[0].toString()))
 				.orderStatus((String) row[1])
-				.finalAmount((BigDecimal) row[2])
+				.finalAmount(((Number) row[2]).longValue())
 				.orderedAt(((Instant) row[3]))
 				.itemCount((Integer) row[4])
 				.firstProductName((String) row[5])

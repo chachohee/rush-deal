@@ -132,12 +132,12 @@ public class CreateOrderStep {
 	 * @since 2026-04-09
 	 * @author cch
 	 */
-	private Integer calculateDiscountRate(BigDecimal originalPrice, BigDecimal discountedPrice) {
-		if (originalPrice == null || originalPrice.compareTo(BigDecimal.ZERO) == 0) {
+	private Integer calculateDiscountRate(Long originalPrice, Long discountedPrice) {
+		if (originalPrice == null || originalPrice == 0L) {
 			return null;
 		}
-		BigDecimal discount = originalPrice.subtract(discountedPrice);
-		return discount.divide(originalPrice, 2, RoundingMode.HALF_UP)
+		return BigDecimal.valueOf(originalPrice - discountedPrice)
+			.divide(BigDecimal.valueOf(originalPrice), 2, RoundingMode.HALF_UP)
 			.multiply(BigDecimal.valueOf(100))
 			.intValue();
 	}

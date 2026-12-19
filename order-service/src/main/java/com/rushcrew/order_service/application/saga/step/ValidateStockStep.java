@@ -1,7 +1,5 @@
 package com.rushcrew.order_service.application.saga.step;
 
-import java.math.BigDecimal;
-
 import org.springframework.stereotype.Component;
 
 import com.rushcrew.common.exception.BusinessException;
@@ -99,8 +97,8 @@ public class ValidateStockStep {
 	private void validatePoint(CreateOrderCommand command, TimeDealInfo timeDeal) {
 		long quantity = command.orderItems().stream()
 			.mapToLong(CreateOrderCommand.OrderItemCommand::quantity).sum();
-		BigDecimal total = timeDeal.discountPrice().multiply(BigDecimal.valueOf(quantity));
-		if (command.pointUsed() != null && BigDecimal.valueOf(command.pointUsed()).compareTo(total) > 0) {
+		long total = Math.multiplyExact(timeDeal.discountPrice(), quantity);
+		if (command.pointUsed() != null && command.pointUsed() > total) {
 			throw new BusinessException(OrderErrorCode.POINT_EXCEEDS_ORDER_AMOUNT);
 		}
 	}

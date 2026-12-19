@@ -34,7 +34,6 @@ import com.rushcrew.timedeal.domain.vo.EventType;
 import com.rushcrew.timedeal.domain.vo.TimeDealStatus;
 import com.rushcrew.timedeal.domain.vo.TimeDealStockStatus;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -76,7 +75,7 @@ public class StockServiceImpl implements StockService {
 		// command.productId() 는 TimeDealProduct.id 이므로 실제 Product.id 는 itemIds 에서 추출
 		ProductInfo productInfo = productClient.getProductItemIds(
 			timeDealProduct.getItemIds().getProductId());
-		BigDecimal originalPrice = BigDecimal.valueOf(productInfo.price().getAmount());
+		Long originalPrice = productInfo.price().getAmount();
 
 		timeDealRepository.lockByIds(List.of(timeDealProduct.getTimeDeal().getId()));
 		TimeDealStock newStock = TimeDealStock.create(command, timeDealProduct, originalPrice);
@@ -281,7 +280,7 @@ public class StockServiceImpl implements StockService {
 				product.getItemIds().getProductId().toString(),
 				product.getItemIds().getOptionId().toString(),
 				command.quantity().getQuantity(),
-				BigDecimal.valueOf(timeDeal.getPrice().getAmount()),
+				timeDeal.getPrice().getAmount(),
 				stock.getOriginalPrice(),
 				timeDeal.getTimeDealInfo().getTitle(),
 				timeDeal.getTimeDealInfo().getSellerId()

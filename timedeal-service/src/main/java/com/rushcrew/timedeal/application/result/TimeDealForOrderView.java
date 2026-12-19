@@ -1,6 +1,5 @@
 package com.rushcrew.timedeal.application.result;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 import com.rushcrew.timedeal.domain.vo.TimeDealStatus;
@@ -16,7 +15,7 @@ public interface TimeDealForOrderView {
 
 	TimeDealStatus getStatus();
 
-	BigDecimal getDiscountPrice();
+	Long getDiscountPrice();
 
 	Long getLimitQuantity();
 }

@@ -1,6 +1,5 @@
 package com.rushcrew.timedeal.presentation.dto.response;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 import com.rushcrew.timedeal.application.result.TimeDealForOrderResult;
@@ -10,7 +9,7 @@ public record TimeDealForOrderResponse(
 	UUID timeDealId,
 	String title,
 	TimeDealStatus status,
-	BigDecimal discountPrice,
+	Long discountPrice,
 	Long limitQuantity
 ) {
 	public static TimeDealForOrderResponse from(TimeDealForOrderResult result) {

@@ -1,6 +1,5 @@
 package com.rushcrew.order_service.infrastructure.messaging.publisher;
 
-import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -27,7 +26,7 @@ public class PointEventPublisher implements PointEventPort {
 	public void publishPointEarnRequested(
 		Long userId,
 		UUID orderId,
-		BigDecimal finalAmount,
+		Long finalAmount,
 		UUID sagaId,
 		String reason
 	) {

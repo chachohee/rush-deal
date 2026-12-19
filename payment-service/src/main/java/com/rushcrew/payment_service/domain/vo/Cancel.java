@@ -8,7 +8,6 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 
 @Embeddable
@@ -17,14 +16,14 @@ import java.time.Instant;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Cancel {
 
-    private BigDecimal cancelAmount;
+    private Long cancelAmount;
 
     private String cancelReason;
 
     private Instant cancelledAt;
 
     public Cancel(
-            BigDecimal cancelAmount,
+            Long cancelAmount,
             String cancelReason
     ) {
         this.cancelAmount = cancelAmount;

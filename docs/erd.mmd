@@ -15,9 +15,9 @@ erDiagram
     uuid order_id PK
     timestamp created_at
     timestamp updated_at
-    numeric final_amount
+    bigint final_amount
     bigint point_used
-    numeric total_amount
+    bigint total_amount
     timestamptz auto_confirm_scheduled_at
     timestamptz cancelled_at
     timestamptz ordered_at
@@ -49,12 +49,12 @@ erDiagram
     uuid order_item_id PK
     timestamp created_at
     timestamp updated_at
-    numeric discount_price
+    bigint discount_price
     jsonb product_snapshot
     bigint quantity
-    numeric subtotal
+    bigint subtotal
     uuid time_deal_stock_id
-    numeric unit_price
+    bigint unit_price
     uuid order_id FK
   }
   p_order_reservation {
@@ -108,7 +108,7 @@ erDiagram
     uuid payment_id PK
     timestamp created_at
     timestamp updated_at
-    numeric amount
+    bigint amount
     uuid order_id
     varchar portone_payment_id
     varchar status
@@ -122,7 +122,7 @@ erDiagram
     bigint tax_free
     bigint total
     bigint vat
-    numeric cancel_amount
+    bigint cancel_amount
     varchar cancel_reason
     timestamptz cancelled_at
     varchar bin
@@ -221,7 +221,7 @@ erDiagram
     timestamp updated_at
     uuid option_id
     uuid product_id
-    numeric original_price
+    bigint original_price
     varchar status
     bigint available_stock
     bigint reserved_stock

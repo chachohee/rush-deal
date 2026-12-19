@@ -263,6 +263,8 @@
 
 서비스별 독립 스키마로 분리되어 있으며, 서비스 간 DB 직접 참조는 없습니다. 스키마 변경은 **Flyway 마이그레이션 파일**(`src/main/resources/db/migration/V*__*.sql`)로 명시적으로 관리됩니다. 아래 그림은 이 파일들에서 뽑은 것으로, 공통 열(`created_by`, `updated_by`, `deleted_by`, `deleted_at`)과 Spring Batch 테이블은 뺐습니다.
 
+금액은 원화만 다루므로 모든 서비스에서 `Long` / `bigint`로 통일하고, 나눗셈이 필요한 할인율만 `BigDecimal`로 계산합니다.
+
 ![erd](docs/image/rushdeal_erd.svg)
 
 | 스키마 | 테이블 | 설명 |

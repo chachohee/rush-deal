@@ -55,6 +55,24 @@ class QueuePolicyIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("정책 값이 잘못되면 어떤 값이 문제인지 알려준다")
+    void invalidPolicyValues_reportReason() {
+        LocalDateTime now = LocalDateTime.now();
+        assertReason(() -> new TrafficSetting(0, 10, 5, 300), QueueErrorCode.INVALID_MAX_CAPACITY);
+        assertReason(() -> new TrafficSetting(100, 0, 5, 300), QueueErrorCode.INVALID_LIMIT_SIZE);
+        assertReason(() -> new TrafficSetting(5, 10, 5, 300), QueueErrorCode.LIMIT_SIZE_EXCEEDS_CAPACITY);
+        assertReason(() -> new TrafficSetting(100, 10, 0, 300), QueueErrorCode.INVALID_QUEUE_GAP);
+        assertReason(() -> new TrafficSetting(100, 10, 5, 59), QueueErrorCode.INVALID_TTL);
+        assertReason(() -> new TimePeriod(now, null), QueueErrorCode.PERIOD_REQUIRED);
+        assertReason(() -> new TimePeriod(now, now.minusHours(1)), QueueErrorCode.INVALID_PERIOD);
+    }
+
+    private void assertReason(Runnable action, QueueErrorCode expected) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(BusinessException.class, e ->
+            assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+
+    @Test
     @DisplayName("createQueuePolicy: 기존 STOPPED 정책이 있으면 새로 생성하지 않고 같은 row를 upsert")
     void createPolicy_existingStopped_isUpserted() {
         UUID productId = UUID.randomUUID();

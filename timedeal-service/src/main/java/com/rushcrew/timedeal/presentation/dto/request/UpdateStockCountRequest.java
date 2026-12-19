@@ -7,10 +7,10 @@ import jakarta.validation.constraints.NotNull;
 
 public record UpdateStockCountRequest(
 
-    @NotNull
+    @NotNull(message = "수량을 입력해주세요.")
     Long quantity,
 
-    @NotBlank
+    @NotBlank(message = "변경 사유를 입력해주세요.")
     String reason
 ) {
 

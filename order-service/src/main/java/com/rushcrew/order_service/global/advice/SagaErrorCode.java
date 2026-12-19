@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 import com.rushcrew.common.global.error.ErrorCode;
 
 public enum SagaErrorCode implements ErrorCode {
-	SAGA_NOT_FOUND(HttpStatus.BAD_REQUEST, "SAGA_NOT_FOUND", "해당 SAGA를 찾을 수 없습니다.");
+	SAGA_NOT_FOUND(HttpStatus.BAD_REQUEST, "SAGA_NOT_FOUND", "주문 처리 내역을 찾을 수 없습니다.");
 
 	private final HttpStatus httpStatus;
 	private final String name;

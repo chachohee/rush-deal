@@ -7,25 +7,19 @@ import lombok.*;
 @Getter
 public class SagaStepResult {
 	private final boolean success;
-	private final String errorMessage;
 	private final ErrorCode errorCode;
 
-	private SagaStepResult(boolean success, String errorMessage, ErrorCode errorCode) {
+	private SagaStepResult(boolean success, ErrorCode errorCode) {
 		this.success = success;
-		this.errorMessage = errorMessage;
 		this.errorCode = errorCode;
 	}
 
 	public static SagaStepResult success() {
-		return new SagaStepResult(true, null, null);
-	}
-
-	public static SagaStepResult failure(String errorMessage) {
-		return new SagaStepResult(false, errorMessage, null);
+		return new SagaStepResult(true, null);
 	}
 
 	public static SagaStepResult failure(ErrorCode errorCode) {
-		return new SagaStepResult(false, errorCode.getMessage(), errorCode);
+		return new SagaStepResult(false, errorCode);
 	}
 
 	public boolean isFailure() {

@@ -8,7 +8,7 @@ public record UpdateProductRequest(
     String companyName,
     String productName,
     String description,
-    @PositiveOrZero Long price,
+    @PositiveOrZero(message = "가격은 0원 이상이어야 합니다.") Long price,
     Category category,
     String imageUrl
 ) {

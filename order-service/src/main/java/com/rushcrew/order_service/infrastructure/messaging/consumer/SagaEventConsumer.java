@@ -1,5 +1,6 @@
 package com.rushcrew.order_service.infrastructure.messaging.consumer;
 
+import com.rushcrew.order_service.application.saga.dto.SagaFailureReason;
 import java.util.UUID;
 
 import org.springframework.kafka.annotation.KafkaListener;
@@ -35,14 +36,14 @@ public class SagaEventConsumer {
 			handler.handleStockReserved(event);
 		} catch (Exception e) {
 			log.error("[Saga-{}] 주문 생성 실패, 포인트와 재고를 되돌립니다.", event.sagaId(), e);
-			sagaStateService.failAndCompensate(UUID.fromString(event.sagaId()), "주문 생성 실패: " + e.getMessage());
+			sagaStateService.failAndCompensate(UUID.fromString(event.sagaId()), SagaFailureReason.of(e));
 		}
 	}
 
 	@KafkaListener(topics = "stock.reservation.failed", groupId = "order-saga")
 	public void onStockReservationFailed(String message) throws JsonProcessingException {
 		StockReservationFailedEvent event = objectMapper.readValue(message, StockReservationFailedEvent.class);
-		sagaStateService.failAndCompensate(UUID.fromString(event.sagaId()), "재고 예약 실패: " + event.reason());
+		sagaStateService.failAndCompensate(UUID.fromString(event.sagaId()), event.reason());
 	}
 
 	@KafkaListener(topics = "stock.restore.failed", groupId = "order-saga")

@@ -39,7 +39,7 @@ public class UserClientImpl implements UserClient {
         } catch (FeignException.Conflict e) {
             throw new BusinessException(AuthErrorCode.DUPLICATE_EMAIL);
         } catch (FeignException.BadRequest | FeignException.Unauthorized e) {
-            throw new BusinessException(AuthErrorCode.INVALID_CREDENTIALS);
+            throw new BusinessException(AuthErrorCode.INVALID_SIGNUP_INFO);
         } catch (FeignException e) {
             log.warn("User service error during createUser: status={}, message={}", e.status(), e.getMessage());
             throw e;

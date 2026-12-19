@@ -86,10 +86,9 @@ public class ValidateStockStep {
 			return SagaStepResult.failure(e.getErrorCode());
 
 		} catch (Exception e) {
-			String errorMsg = "재고 검증 중 오류 발생: " + e.getClass().getSimpleName();
 			log.error("[Saga-{}] Step 1: {} 실패 - {}",
-				context.getSagaId(), SagaStepName.VALIDATE_STOCK.getDescription(), errorMsg, e);
-			return SagaStepResult.failure(errorMsg);
+				context.getSagaId(), SagaStepName.VALIDATE_STOCK.getDescription(), e.getMessage(), e);
+			return SagaStepResult.failure(OrderErrorCode.ORDER_PROCESSING_FAILED);
 		}
 	}
 

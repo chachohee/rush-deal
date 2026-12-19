@@ -1,5 +1,7 @@
 package com.rushcrew.queue.domain.vo;
 
+import com.rushcrew.common.exception.BusinessException;
+import com.rushcrew.queue.common.QueueErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import lombok.AccessLevel;
@@ -29,23 +31,23 @@ public class TrafficSetting {
 
     public TrafficSetting(Integer maxCapacity, Integer limitSize, Integer queueGap, Integer ttl) {
         if (maxCapacity == null || maxCapacity <= 0) {
-            throw new IllegalArgumentException("최대 활성 허용 인원은 1명 이상이어야 합니다.");
+            throw new BusinessException(QueueErrorCode.INVALID_MAX_CAPACITY);
         }
 
         if (limitSize == null || limitSize <= 0) {
-            throw new IllegalArgumentException("진입 허용 인원은 1명 이상이어야 합니다.");
+            throw new BusinessException(QueueErrorCode.INVALID_LIMIT_SIZE);
         }
 
         if (maxCapacity < limitSize) {
-            throw new IllegalArgumentException("진입 허용 인원은 최대 허용 인원을 초과할 수 없습니다.");
+            throw new BusinessException(QueueErrorCode.LIMIT_SIZE_EXCEEDS_CAPACITY);
         }
 
         if (queueGap == null || queueGap <= 0) {
-            throw new IllegalArgumentException("활성 체크 주기는 1초 이상이어야 합니다.");
+            throw new BusinessException(QueueErrorCode.INVALID_QUEUE_GAP);
         }
 
         if (ttl == null || ttl < 60) {
-            throw new IllegalArgumentException("TTL은 최소 60초 이상이어야 합니다.");
+            throw new BusinessException(QueueErrorCode.INVALID_TTL);
         }
         this.maxCapacity = maxCapacity;
         this.limitSize = limitSize;

@@ -15,31 +15,31 @@ import java.util.UUID;
 
 public record CreateTimeDealRequest(
 
-    @NotBlank
+    @NotBlank(message = "제목을 입력해주세요.")
     String title,
 
-    @NotBlank
+    @NotBlank(message = "설명을 입력해주세요.")
     String description,
 
-    @NotNull
-    @Positive
+    @NotNull(message = "할인가를 입력해주세요.")
+    @Positive(message = "할인가는 1원 이상이어야 합니다.")
     Long discountPrice,
 
-    @Min(value = 1, message = "인당 구매 제한 수량은 0 또는 음수일 수 없습니다.")
+    @Min(value = 1, message = "인당 구매 제한 수량은 1개 이상이어야 합니다.")
     Long limitQuantity,
 
-    @NotNull
-    @Future(message = "이후의 시간만 입력 가능합니다.")
+    @NotNull(message = "시작 시간을 입력해주세요.")
+    @Future(message = "시작 시간은 지금보다 뒤여야 합니다.")
     Instant startAt,
 
-    @NotNull
-    @Future(message = "이후의 시간만 입력 가능합니다.")
+    @NotNull(message = "종료 시간을 입력해주세요.")
+    @Future(message = "종료 시간은 지금보다 뒤여야 합니다.")
     Instant endAt,
 
     // 새 타임딜은 항상 SCHEDULED로 만든다. 예전 요청 형식과 맞추려고 받기만 하고 쓰지 않는다.
     TimeDealStatus status,
 
-    @NotNull(message = "타임딜에서 판매할 상품ID는 필수입니다.")
+    @NotNull(message = "상품을 선택해주세요.")
     UUID productId
 ) {
 

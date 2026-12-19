@@ -1,5 +1,6 @@
 package com.rushcrew.order_service.application.saga.service;
 
+import com.rushcrew.order_service.global.advice.OrderErrorCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -31,7 +32,8 @@ public class SagaRecoveryService {
 
 		for (UUID sagaId : sagaIds) {
 			try {
-				if (sagaStateService.failAndCompensate(sagaId, "Saga 시간 초과")) {
+				if (sagaStateService.failAndCompensate(
+					sagaId, OrderErrorCode.ORDER_PROCESSING_TIMEOUT.getMessage())) {
 					metricsPort.recordSagaTimeout();
 				}
 			} catch (Exception e) {

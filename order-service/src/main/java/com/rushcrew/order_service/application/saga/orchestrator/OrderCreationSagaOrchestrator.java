@@ -1,5 +1,6 @@
 package com.rushcrew.order_service.application.saga.orchestrator;
 
+import com.rushcrew.order_service.application.saga.dto.SagaFailureReason;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -55,7 +56,7 @@ public class OrderCreationSagaOrchestrator {
 
 	private void compensate(UUID sagaId, RuntimeException cause) {
 		try {
-			sagaStateService.failAndCompensate(sagaId, reasonOf(cause));
+			sagaStateService.failAndCompensate(sagaId, SagaFailureReason.of(cause));
 		} catch (RuntimeException e) {
 			// Saga가 RUNNING으로 남아 있으므로 복구 스케줄러가 다시 처리한다.
 			log.error("[Saga-{}] 보상 요청 실패, 복구 스케줄러가 다시 시도합니다.", sagaId, e);
@@ -63,18 +64,8 @@ public class OrderCreationSagaOrchestrator {
 	}
 
 	private void throwIfFailed(SagaStepResult result) {
-		if (!result.isFailure()) {
-			return;
-		}
-		if (result.getErrorCode() != null) {
+		if (result.isFailure()) {
 			throw new BusinessException(result.getErrorCode());
 		}
-		throw new IllegalStateException(result.getErrorMessage());
-	}
-
-	private String reasonOf(RuntimeException e) {
-		return e instanceof BusinessException be && be.getErrorCode() != null
-			? be.getErrorCode().getMessage()
-			: String.valueOf(e.getMessage());
 	}
 }

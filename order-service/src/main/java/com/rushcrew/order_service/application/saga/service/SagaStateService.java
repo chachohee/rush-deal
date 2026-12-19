@@ -69,7 +69,7 @@ public class SagaStateService {
 
 		SagaStepResult result = requestStockReservationStep.execute(SagaContext.restore(saga), data);
 		if (result.isFailure()) {
-			throw new IllegalStateException(result.getErrorMessage());
+			throw new BusinessException(result.getErrorCode());
 		}
 		saga.addStep(SagaStepName.REQUEST_STOCK_RESERVATION, SagaStatus.WAITING);
 		sagaInstancePort.save(saga);

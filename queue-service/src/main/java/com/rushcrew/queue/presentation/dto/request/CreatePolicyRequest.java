@@ -11,9 +11,9 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 public record CreatePolicyRequest(
-    @NotNull(message = "상품 ID는 필수입니다")
+    @NotNull(message = "타임딜을 선택해주세요")
     UUID productId,
-    @NotBlank(message = "타임딜 제목은 필수입니다")
+    @NotBlank(message = "타임딜 이름은 필수입니다")
     String dealName,
     @NotNull(message = "초기 상태값은 필수입니다")
     QueuePolicyStatus status,
@@ -22,16 +22,16 @@ public record CreatePolicyRequest(
     @NotNull(message = "종료 시간은 필수입니다")
     LocalDateTime endTime,
     @NotNull(message = "최대 허용 인원은 필수입니다")
-    @Min(value = 1, message = "최대 허용 인원은 최소 1명 이상이어야 합니다")
+    @Min(value = 1, message = "최대 허용 인원은 1명 이상이어야 합니다")
     Integer maxCapacity,
-    @NotNull(message = "상태 변경 당 허용 인원은 필수입니다")
-    @Min(value = 1, message = "허용 인원은 최소 1명 이상이어야 합니다")
+    @NotNull(message = "활성화 당 허용 인원은 필수입니다")
+    @Min(value = 1, message = "활성화 당 허용 인원은 1명 이상이어야 합니다")
     Integer limitSize,
     @NotNull(message = "활성 체크 주기는 필수입니다")
-    @Min(value = 1, message = "활성 체크 주기는 최소 1 이상이어야 합니다")
+    @Min(value = 1, message = "활성 체크 주기는 1초 이상이어야 합니다")
     Integer queueGap,
-    @NotNull(message = "TTL은 필수입니다")
-    @Min(value = 60, message = "TTL은 최소 60초 이상이어야 합니다")
+    @NotNull(message = "토큰 TTL은 필수입니다")
+    @Min(value = 60, message = "토큰 TTL은 60초 이상이어야 합니다")
     Integer ttl
 ) {
     public CreatePolicyCommand toCommand() {

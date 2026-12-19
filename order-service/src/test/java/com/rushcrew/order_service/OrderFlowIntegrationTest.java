@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rushcrew.order_service.global.advice.OrderErrorCode;
 import com.rushcrew.common.dto.ApiResponse;
 import com.rushcrew.common.exception.BusinessException;
 import com.rushcrew.order_service.application.command.dto.command.CancelOrderCommand;
@@ -35,11 +36,7 @@ import com.rushcrew.order_service.domain.model.order.OrderItem;
 import com.rushcrew.order_service.domain.model.order.OrderReservation;
 import com.rushcrew.order_service.domain.vo.ProductSnapshot;
 import com.rushcrew.order_service.domain.vo.ShippingInfo;
-import com.rushcrew.order_service.infrastructure.client.payment.PaymentFeignClient;
 import com.rushcrew.order_service.infrastructure.client.payment.dto.PaymentPrepareResponse;
-import com.rushcrew.order_service.infrastructure.client.point.PointFeignClient;
-import com.rushcrew.order_service.infrastructure.client.queue.QueueFeignClient;
-import com.rushcrew.order_service.infrastructure.client.timedeal.TimeDealStockFeignClient;
 import com.rushcrew.order_service.infrastructure.client.timedeal.dto.TimeDealResponse;
 import com.rushcrew.order_service.infrastructure.persistence.order.OrderJpaRepository;
 import com.rushcrew.order_service.infrastructure.persistence.outbox.entity.OutboxEventEntity;
@@ -67,7 +64,6 @@ import org.springframework.batch.core.launch.JobLauncher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** 주문 접수부터 결제·취소·환불·구매확정까지를 실제 DB와 Kafka로 확인한다. 다른 서비스 호출만 흉내 낸다. */
 class OrderFlowIntegrationTest extends IntegrationTestBase {
@@ -90,11 +86,6 @@ class OrderFlowIntegrationTest extends IntegrationTestBase {
 	@Autowired KafkaTemplate<String, String> kafkaTemplate;
 	@Autowired ObjectMapper objectMapper;
 	@Autowired JdbcTemplate jdbc;
-
-	@MockitoBean PaymentFeignClient paymentClient;
-	@MockitoBean PointFeignClient pointClient;
-	@MockitoBean TimeDealStockFeignClient timeDealClient;
-	@MockitoBean QueueFeignClient queueClient;
 
 	@BeforeEach
 	void clean() {
@@ -164,6 +155,10 @@ class OrderFlowIntegrationTest extends IntegrationTestBase {
 
 	private SagaStatus sagaStatus(UUID sagaId) {
 		return sagaQueryService.getSaga(sagaId, USER, "USER").status();
+	}
+
+	private String sagaError(UUID sagaId) {
+		return sagaQueryService.getSaga(sagaId, USER, "USER").errorMessage();
 	}
 
 	private String reservedMessage(UUID sagaId, UUID timeDealId, UUID stockId, long quantity) throws Exception {
@@ -409,6 +404,38 @@ class OrderFlowIntegrationTest extends IntegrationTestBase {
 		assertThat(orderRepository.count()).isEqualTo(1);
 		assertThat(outboxRepository.findAll()).extracting(OutboxEventEntity::getEventType)
 			.contains("STOCK_ROLLBACK_REQUESTED", "POINT_USE_CANCEL_REQUESTED");
+		UUID failed = sagaStatus(first) == SagaStatus.FAILED ? first : second;
+		assertThat(sagaError(failed)).isEqualTo(OrderErrorCode.PURCHASE_LIMIT_EXCEEDED.getMessage());
+	}
+
+	@Test
+	@DisplayName("타임딜 서비스 오류는 '이미 존재합니다'가 아니라 주문 처리 실패로 알려준다")
+	void saga_reportsProcessingFailureOnServerError() {
+		UUID timeDealId = UUID.randomUUID();
+		openTimeDeal(timeDealId, null);
+		doThrow(feignError(500, "")).when(timeDealClient).getTimeDeal(any());
+
+		assertThatThrownBy(() -> orchestrator.execute(command(timeDealId, UUID.randomUUID(), 1, 0)))
+			.isInstanceOfSatisfying(BusinessException.class,
+				e -> assertThat(e.getErrorCode()).isEqualTo(OrderErrorCode.ORDER_PROCESSING_FAILED));
+		assertThat(jdbc.queryForObject("SELECT error_message FROM order_schema.p_saga_instance", String.class))
+			.isEqualTo(OrderErrorCode.ORDER_PROCESSING_FAILED.getMessage());
+	}
+
+	@Test
+	@DisplayName("재고 예약 실패 이유는 받은 문구 그대로 보여준다")
+	void saga_keepsStockFailureReason() throws Exception {
+		UUID timeDealId = UUID.randomUUID();
+		UUID stockId = UUID.randomUUID();
+		openTimeDeal(timeDealId, null);
+		UUID sagaId = orchestrator.execute(command(timeDealId, stockId, 1, 0));
+
+		kafkaTemplate.send("stock.reservation.failed", objectMapper.writeValueAsString(Map.of(
+			"sagaId", sagaId.toString(), "orderId", UUID.randomUUID().toString(),
+			"stockIds", List.of(stockId.toString()), "reason", "재고가 부족합니다.")));
+
+		Awaitility.await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
+			assertThat(sagaError(sagaId)).isEqualTo("재고가 부족합니다."));
 	}
 
 	@Test
@@ -422,6 +449,7 @@ class OrderFlowIntegrationTest extends IntegrationTestBase {
 
 		sagaRecoveryService.recoverTimedOutSagas(Duration.ofMinutes(10));
 		assertThat(sagaStatus(sagaId)).isEqualTo(SagaStatus.FAILED);
+		assertThat(sagaError(sagaId)).isEqualTo(OrderErrorCode.ORDER_PROCESSING_TIMEOUT.getMessage());
 		assertThat(outboxRepository.findAll()).extracting(OutboxEventEntity::getEventType)
 			.contains("STOCK_ROLLBACK_REQUESTED", "POINT_USE_CANCEL_REQUESTED");
 

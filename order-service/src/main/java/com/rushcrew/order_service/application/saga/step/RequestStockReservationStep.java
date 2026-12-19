@@ -1,5 +1,6 @@
 package com.rushcrew.order_service.application.saga.step;
 
+import com.rushcrew.order_service.global.advice.OrderErrorCode;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -71,7 +72,7 @@ public class RequestStockReservationStep {
 			log.error("[Saga-{}] Step 3: {} 실패 - {}",
 				context.getSagaId(), SagaStepName.REQUEST_STOCK_RESERVATION.getDescription(),
 				e.getMessage(), e);
-			return SagaStepResult.failure("재고 예약 요청 실패: " + e.getMessage());
+			return SagaStepResult.failure(OrderErrorCode.ORDER_PROCESSING_FAILED);
 		}
 	}
 

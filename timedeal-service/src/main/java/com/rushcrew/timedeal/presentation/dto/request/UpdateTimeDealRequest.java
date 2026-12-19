@@ -9,16 +9,16 @@ public record UpdateTimeDealRequest(
     String title,
     String description,
 
-    @Positive
+    @Positive(message = "할인가는 1원 이상이어야 합니다.")
     Long discountPrice,
 
-    @Positive
+    @Positive(message = "인당 구매 제한 수량은 1개 이상이어야 합니다.")
     Long limitQuantity,
 
-    @Future(message = "이후의 시간만 입력 가능합니다.")
+    @Future(message = "시작 시간은 지금보다 뒤여야 합니다.")
     Instant startAt,
 
-    @Future(message = "이후의 시간만 입력 가능합니다.")
+    @Future(message = "종료 시간은 지금보다 뒤여야 합니다.")
     Instant endAt
 ) {
 

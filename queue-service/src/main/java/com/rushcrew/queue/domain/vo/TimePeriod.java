@@ -1,5 +1,7 @@
 package com.rushcrew.queue.domain.vo;
 
+import com.rushcrew.common.exception.BusinessException;
+import com.rushcrew.queue.common.QueueErrorCode;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -26,11 +28,11 @@ public class TimePeriod {
 
     public TimePeriod(LocalDateTime startTime, LocalDateTime endTime) {
         if (startTime == null || endTime == null) {
-            throw new IllegalArgumentException("시작 시간과 종료 시간은 필수입니다.");
+            throw new BusinessException(QueueErrorCode.PERIOD_REQUIRED);
         }
 
         if (endTime.isBefore(startTime)) {
-            throw new IllegalArgumentException("종료 시간은 시작 시간보다 빠를 수 없습니다.");
+            throw new BusinessException(QueueErrorCode.INVALID_PERIOD);
         }
         this.startTime = startTime;
         this.endTime = endTime;

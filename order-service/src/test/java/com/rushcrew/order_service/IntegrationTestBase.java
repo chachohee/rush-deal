@@ -1,8 +1,13 @@
 package com.rushcrew.order_service;
 
+import com.rushcrew.order_service.infrastructure.client.payment.PaymentFeignClient;
+import com.rushcrew.order_service.infrastructure.client.point.PointFeignClient;
+import com.rushcrew.order_service.infrastructure.client.queue.QueueFeignClient;
+import com.rushcrew.order_service.infrastructure.client.timedeal.TimeDealStockFeignClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -10,6 +15,12 @@ import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public abstract class IntegrationTestBase {
+
+    // 테스트마다 따로 두면 컨텍스트가 여러 개 떠서 같은 Kafka 그룹의 메시지를 서로 가져간다
+    @MockitoBean PaymentFeignClient paymentClient;
+    @MockitoBean PointFeignClient pointClient;
+    @MockitoBean TimeDealStockFeignClient timeDealClient;
+    @MockitoBean QueueFeignClient queueClient;
 
     static final PostgreSQLContainer<?> POSTGRES;
     static final KafkaContainer KAFKA;
